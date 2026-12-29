@@ -6,6 +6,7 @@ import { ManualPreferenceLists } from "@/src/components/manual-preferences";
 import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
 import { SearchForm } from "@/src/components/search-form";
 import { SyncButton } from "@/src/components/sync-button";
+import { coachingReferenceAssets } from "@/src/lib/manuals/coaching-reference";
 import { iconForCategory, siteConfig } from "@/src/config/site";
 import {
   coachingCourses,
@@ -38,11 +39,21 @@ async function HomeContent() {
   const { snapshot, source, warning } = result.data;
   const groups = fieldManualGroups(snapshot);
   const { courses } = coachingCourses(snapshot);
+  const coachingReferences = coachingReferenceAssets(snapshot);
   const updates = recentPages(snapshot);
   const root = snapshot.pages.find((page) => page.id === snapshot.rootPageId);
   const pageSummaries = snapshot.pages
     .filter((page) => page.id !== snapshot.rootPageId)
     .map(({ id, title, slug }) => ({ id, title, slug }));
+  const normalizeTitle = (value: string) => value.normalize("NFKC").replace(/[\s｜|]/g, "");
+  const newcomerPage = snapshot.pages.find((page) => {
+    const title = normalizeTitle(page.title);
+    return title.includes("新人スタッフ") && title.includes("初日の流れ");
+  });
+  const mapPage = snapshot.pages.find((page) => {
+    const title = normalizeTitle(page.title);
+    return title.includes("昇級") && title.includes("指導内容") && title.includes("マップ");
+  }) ?? snapshot.pages.find((page) => page.slug === coachingReferences[1]?.page?.slug);
 
   return (
     <>
@@ -88,6 +99,15 @@ async function HomeContent() {
           </span>
           <span aria-hidden="true">→</span>
         </Link>
+
+        <nav className="home-priority-guides" aria-label="すぐに開くガイド">
+          <Link href={newcomerPage ? `/manual/${encodeURIComponent(newcomerPage.slug)}` : "/search?q=%E6%96%B0%E4%BA%BA%E3%82%B9%E3%82%BF%E3%83%83%E3%83%95%20%E5%88%9D%E6%97%A5%E3%81%AE%E6%B5%81%E3%82%8C"}>
+            新人スタッフ｜初日の流れ
+          </Link>
+          <Link href={mapPage ? `/manual/${encodeURIComponent(mapPage.slug)}` : "/coaching#coaching-map"}>
+            昇級・指導内容マップ
+          </Link>
+        </nav>
 
         <div className="home-search"><SearchForm /></div>
 

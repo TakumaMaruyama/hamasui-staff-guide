@@ -14,6 +14,7 @@ export type ManualTextStyle = {
 export type ManualRichText = {
   text: string;
   href?: string;
+  pageId?: string;
   style: ManualTextStyle;
 };
 

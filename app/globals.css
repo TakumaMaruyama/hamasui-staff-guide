@@ -423,6 +423,30 @@ video {
   line-height: 1.55;
 }
 
+.home-priority-guides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.home-priority-guides a {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 60px;
+  padding: 11px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: white;
+  color: var(--navy-900);
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
 .home-section,
 .search-results {
   margin-top: 48px;
@@ -776,6 +800,7 @@ video {
 
 .search-results li a {
   display: block;
+  min-width: 0;
   min-height: 120px;
   padding: 20px;
   border-bottom: 1px solid var(--line);
@@ -798,6 +823,7 @@ video {
 }
 
 .search-results strong {
+  overflow-wrap: anywhere;
   color: var(--navy-900);
   font-size: 1.08rem;
 }
@@ -1040,6 +1066,11 @@ video {
   min-width: 0;
   font-size: 1rem;
   line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.manual-body [id^="block-"] {
+  scroll-margin-top: 100px;
 }
 
 .manual-body p {
@@ -1126,6 +1157,16 @@ video {
   color: var(--navy-900);
   font-weight: 800;
   cursor: pointer;
+}
+
+.manual-toggle--heading summary h2,
+.manual-toggle--heading summary h3,
+.manual-toggle--heading summary h4 {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
 }
 
 .manual-toggle > :not(summary) {
@@ -1464,8 +1505,9 @@ video {
 
 .image-dialog__toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 12px;
   padding: 10px;
   background: #0d2a42;
@@ -1473,6 +1515,7 @@ video {
 
 .image-dialog__toolbar > div {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -1488,18 +1531,24 @@ video {
 }
 
 .image-dialog__canvas {
-  display: grid;
+  display: block;
+  min-height: 0;
   overflow: auto;
-  place-items: center;
   overscroll-behavior: contain;
 }
 
-.image-dialog__canvas img {
-  max-width: 90%;
-  max-height: 82%;
+.image-dialog__scaled-image {
+  min-width: 100%;
+  min-height: 100%;
+}
+
+.image-dialog__scaled-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
   object-fit: contain;
-  transform-origin: center;
-  transition: transform 120ms ease;
 }
 
 .image-dialog > p {
@@ -1852,8 +1901,16 @@ video {
   border-top: 1px solid var(--line);
 }
 
+.routine-checklist__item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 12px;
+}
+
 .routine-checklist label {
   display: flex;
+  flex: 1 1 auto;
   align-items: flex-start;
   gap: 11px;
   min-height: 54px;
@@ -1872,6 +1929,20 @@ video {
 .routine-checklist input:checked + span {
   color: var(--muted);
   text-decoration: line-through;
+}
+
+.routine-checklist label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.routine-checklist label a {
+  display: inline-block;
+  flex: 0 0 auto;
+  color: var(--blue-700);
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 .routine-checklist > button {
@@ -1899,6 +1970,10 @@ video {
 .coaching-overview__images {
   display: grid;
   gap: 18px;
+}
+
+.coaching-overview__images > figure {
+  min-width: 0;
 }
 
 .coaching-overview__images .manual-image,
@@ -2042,6 +2117,15 @@ video {
   display: grid;
   gap: 8px;
   margin-top: 15px;
+}
+
+.home-course-grid a,
+.coaching-course-nav a,
+.coaching-skill-grid a,
+.field-page-grid a,
+.child-page-link {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .coaching-course > .empty-state {

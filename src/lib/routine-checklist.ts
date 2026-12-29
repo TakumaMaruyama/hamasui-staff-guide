@@ -55,11 +55,16 @@ function blockText(block: ManualBlock): string {
 }
 
 function dotSeparatedItems(text: string): string[] {
-  if (!text.includes("・")) return [];
-  return text
+  const trimmed = text.trim();
+  if (!/^・[\s\S]+・[\s\S]+$/.test(trimmed)) return [];
+  const items = trimmed
+    .replace(/^・/, "")
     .split("・")
     .map((item) => item.trim())
     .filter(Boolean);
+  // Keep a complete source phrase rather than turning a middle-dot compound
+  // into an accidental one-character checklist item.
+  return items.length > 1 && items.every((item) => [...item].length > 1) ? items : [];
 }
 
 /**
@@ -86,10 +91,15 @@ export function routineChecklistItems(
   const visit = (source: ManualBlock[]) => {
     for (const block of source) {
       const text = blockText(block);
-      if (block.type === "bulleted_list_item" || block.type === "numbered_list_item") {
+      if (block.type === "bulleted_list_item" || block.type === "numbered_list_item" || block.type === "to_do") {
         add(block.id, text.trim());
       } else if (block.type === "paragraph") {
-        for (const item of dotSeparatedItems(text)) add(block.id, item);
+        const splitItems = dotSeparatedItems(text);
+        if (splitItems.length) {
+          for (const item of splitItems) add(block.id, item);
+        } else if (text.includes("・")) {
+          add(block.id, text.trim());
+        }
       }
       if (block.children.length > 0) visit(block.children);
     }

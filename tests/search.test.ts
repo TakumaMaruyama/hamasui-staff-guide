@@ -70,4 +70,55 @@ describe("manual search", () => {
     expect(searchManual(refreshed, "研修")[0]?.page.id).toBe("title");
     expect(searchManual(refreshed, "安全").some((result) => result.page.id === "title")).toBe(false);
   });
+
+  it("searches image captions and toggle content and links to the matching source block", () => {
+    const searchable: ManualSnapshot = {
+      ...snapshot,
+      pages: [{
+        ...snapshot.pages[2],
+        plainText: "写真キャプション 顔つけはゆっくり確認します 息継ぎではクロールの前の手を伸ばします",
+        blocks: [
+          {
+            id: "fold",
+            type: "toggle",
+            richText: [{ text: "折りたたみ内容", style: { bold: false, italic: false, underline: false, strikethrough: false, code: false, color: "default" } }],
+            children: [{
+              id: "breathing",
+              type: "paragraph",
+              richText: [{ text: "息継ぎで前の手が沈むときはクロールの姿勢を確認", style: { bold: false, italic: false, underline: false, strikethrough: false, code: false, color: "default" } }],
+              children: [],
+            }],
+          },
+          {
+            id: "caption",
+            type: "image",
+            media: {
+              url: "https://assets.example.test/allowed.svg",
+              caption: [{ text: "顔つけの練習", style: { bold: false, italic: false, underline: false, strikethrough: false, code: false, color: "default" } }],
+            },
+            children: [],
+          },
+        ],
+      }],
+    };
+
+    expect(searchManual(searchable, "顔つけ").map((result) => result.targetAnchorId)).toContain("block-caption");
+    expect(searchManual(searchable, "息継ぎで前の手が沈む")[0]).toMatchObject({
+      page: { id: "body" },
+      targetAnchorId: "block-breathing",
+    });
+  });
+
+  it("uses scoped coaching synonyms only for the two requested natural-language searches", () => {
+    const coaching: ManualSnapshot = {
+      ...snapshot,
+      pages: [
+        { ...snapshot.pages[0], title: "顔つけ", slug: "face", plainText: "顔を水につける練習" },
+        { ...snapshot.pages[2], title: "クロール", slug: "crawl", plainText: "息継ぎと前の手の位置" },
+      ],
+    };
+
+    expect(searchManual(coaching, "顔を水につけるのが怖い")[0]?.page.slug).toBe("face");
+    expect(searchManual(coaching, "息継ぎで前の手が沈む")[0]?.page.slug).toBe("crawl");
+  });
 });

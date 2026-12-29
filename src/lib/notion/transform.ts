@@ -34,9 +34,13 @@ export function richTextFromNotion(value: unknown): ManualRichText[] {
     const source = record(item);
     const annotations = record(source.annotations);
     const content = record(source.text);
+    const mention = record(source.mention);
+    const mentionedPage = record(mention.page);
+    const pageId = text(mentionedPage.id);
     return {
       text: text(source.plain_text) || text(content.content),
       ...(text(source.href) ? { href: text(source.href) } : {}),
+      ...(pageId ? { pageId } : {}),
       style: {
         bold: annotations.bold === true,
         italic: annotations.italic === true,

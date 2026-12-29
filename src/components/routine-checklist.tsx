@@ -13,6 +13,7 @@ import {
   type RoutineChecklistState,
 } from "@/src/lib/routine-checklist";
 import type { ManualBlock } from "@/src/types/manual";
+import { blockAnchorId } from "@/src/lib/manuals/presentation";
 
 type RoutineChecklistProps = {
   pageId: string;
@@ -111,16 +112,19 @@ export function RoutineChecklist({ pageId, pageTitle, blocks }: RoutineChecklist
           const checked = checkedKeys.has(item.key);
           return (
             <li key={item.key}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => saveChecklist(
-                    toggleRoutineChecklistItem(currentChecklist(), item.key),
-                  )}
-                />
-                <span>{item.text}</span>
-              </label>
+              <div className="routine-checklist__item">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => saveChecklist(
+                      toggleRoutineChecklistItem(currentChecklist(), item.key),
+                    )}
+                  />
+                  <span>{item.text}</span>
+                </label>
+                <a href={`#${blockAnchorId(item.blockId)}`}>本文へ</a>
+              </div>
             </li>
           );
         })}

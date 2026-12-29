@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
 import { SearchForm } from "@/src/components/search-form";
+import { SearchScrollRestoration } from "@/src/components/manual-anchor-behavior";
+import { SearchResultLink } from "@/src/components/search-result-link";
 import { loadManualSnapshot } from "@/src/lib/manuals/server";
 import { searchManual } from "@/src/lib/search";
 
@@ -27,6 +29,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   return (
     <div className="page-container standard-page search-page">
       {source === "stale" ? <StaleWarning syncedAt={snapshot.syncedAt} /> : null}
+      <SearchScrollRestoration />
       <header className="standard-page__header">
         <p className="eyebrow">キーワード検索</p>
         <h1>マニュアルを探す</h1>
@@ -46,7 +49,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
             <ol>
               {results.map((result) => (
                 <li key={result.page.id}>
-                  <Link href={`/manual/${encodeURIComponent(result.page.slug)}${result.targetAnchorId ? `#${result.targetAnchorId}` : ""}`}>
+                  <SearchResultLink
+                    href={`/manual/${encodeURIComponent(result.page.slug)}${result.targetAnchorId ? `#${result.targetAnchorId}` : ""}`}
+                  >
                     <span className="search-result__meta">
                       {result.page.breadcrumbs.map((crumb) => crumb.title).join(" / ") || "マニュアル"}
                     </span>
@@ -65,7 +70,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                             ? "複数箇所に一致"
                             : "本文に一致"}
                     </small>
-                  </Link>
+                  </SearchResultLink>
                 </li>
               ))}
             </ol>

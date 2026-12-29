@@ -7,23 +7,27 @@ import {
   ManualRecentTracker,
 } from "./manual-preferences";
 import { ManualBlocks } from "./manual-blocks";
+import { ManualAnchorBehavior } from "./manual-anchor-behavior";
+import type { InternalManualLinks } from "@/src/lib/manuals/notion-page-links";
 import { RoutineChecklist } from "./routine-checklist";
 import { SyncButton } from "./sync-button";
 
 type ManualArticleProps = {
   page: ManualPage;
+  pageLinks?: InternalManualLinks;
   previous?: ManualPage;
   next?: ManualPage;
   quickLinks?: Array<{ label: string; href?: string }>;
   tone?: "standard" | "emergency";
 };
 
-export function ManualArticle({ page, previous, next, quickLinks, tone = "standard" }: ManualArticleProps) {
+export function ManualArticle({ page, pageLinks, previous, next, quickLinks, tone = "standard" }: ManualArticleProps) {
   const updatedAt = formatDate(page.lastEditedTime, true);
   const pageSummary = { id: page.id, title: page.title, slug: page.slug };
   const sectionLinks = quickLinks ?? coachingSectionLinks(page);
   return (
     <div className={`manual-page manual-page--${tone}`}>
+      <ManualAnchorBehavior />
       <ManualRecentTracker page={pageSummary} />
       <nav className="breadcrumbs" aria-label="パンくずリスト">
         <ol>
@@ -73,7 +77,7 @@ export function ManualArticle({ page, previous, next, quickLinks, tone = "standa
           {isRoutineChecklistPage(page.title) ? (
             <RoutineChecklist pageId={page.id} pageTitle={page.title} blocks={page.blocks} />
           ) : null}
-          <ManualBlocks blocks={page.blocks} pageTitle={page.title} />
+          <ManualBlocks blocks={page.blocks} pageTitle={page.title} pageSlug={page.slug} pageLinks={pageLinks} />
         </article>
 
         {page.headings.length > 0 ? (

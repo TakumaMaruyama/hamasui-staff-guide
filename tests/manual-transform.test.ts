@@ -35,6 +35,15 @@ describe("Notion block transformation coverage", () => {
     });
   });
 
+  it("preserves page IDs in Notion page mentions", () => {
+    expect(richTextFromNotion([{
+      type: "mention",
+      plain_text: "許可済みページ",
+      mention: { type: "page", page: { id: "page-id" } },
+      annotations: {},
+    }])[0]).toMatchObject({ text: "許可済みページ", pageId: "page-id" });
+  });
+
   it("converts every requested block family without throwing", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const contentByType: Record<string, Record<string, unknown>> = {
@@ -84,5 +93,13 @@ describe("Notion block transformation coverage", () => {
       { id: "h2", text: "入水前の確認", level: 2 },
       { id: "h3", text: "緊急時", level: 3 },
     ]);
+  });
+
+  it("keeps toggleable Notion headings distinguishable", () => {
+    expect(blockFromNotion({
+      id: "folded-heading",
+      type: "heading_2",
+      heading_2: { rich_text: rich("折りたたみ見出し"), is_toggleable: true },
+    })).toMatchObject({ type: "heading_2", isToggleable: true });
   });
 });

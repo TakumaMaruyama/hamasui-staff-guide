@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ImageLightbox } from "@/src/components/image-lightbox";
 import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
+import { coachingReferenceAssets, type CoachingReferenceAsset } from "@/src/lib/manuals/coaching-reference";
 import {
   coachingCourseKeyFromParam,
   coachingCourses,
@@ -12,52 +13,11 @@ import { loadManualSnapshot } from "@/src/lib/manuals/server";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "指導を探す" };
 
-const OVERVIEW_IMAGES = [
-  {
-    src: "/images/coaching/coaching-philosophy.jpg",
-    alt: "泳ぎの技術だけでなく、できた体験や非認知能力を育てる指導の考え方",
-    caption: "はまスイの指導哲学",
-    width: 1280,
-    height: 714,
-  },
-  {
-    src: "/images/coaching/course-map.jpg",
-    alt: "初級からチャレンジまでの目標、練習内容、昇級基準をまとめた全体図",
-    caption: "はまスイ指導マップ",
-    width: 1280,
-    height: 960,
-  },
-] as const;
-
-const COURSE_POSTERS = {
-  "初級": {
-    src: "/images/coaching/beginner-course.jpg",
-    alt: "水に慣れ、自分で呼吸しながら泳ぐ土台づくりの目標と指導ポイント",
-    caption: "初級コース",
-    width: 1024,
-    height: 1280,
-  },
-  "中級": {
-    src: "/images/coaching/intermediate-course.jpg",
-    alt: "呼吸しながらクロールで長く泳ぐ力を育てる目標と指導ポイント",
-    caption: "中級コース",
-    width: 1024,
-    height: 1280,
-  },
-  "上級": {
-    src: "/images/coaching/advanced-course.jpg",
-    alt: "四泳法の型を身につけ、競泳の練習へつなげる目標と指導ポイント",
-    caption: "上級コース",
-    width: 1024,
-    height: 1280,
-  },
-  "チャレンジ": {
-    src: "/images/coaching/challenge-course.jpg",
-    alt: "人としても競泳選手としても輝くための目標と指導ポイント",
-    caption: "チャレンジコース",
-    width: 960,
-    height: 1280,
-  },
+const COURSE_REFERENCE_BY_KEY = {
+  beginner: "hs-v4-intro.svg",
+  intermediate: "hs-v4-middle.svg",
+  advanced: "hs-v4-upper.svg",
+  challenge: "hs-v4-team.svg",
 } as const;
 
 type CoachingPageProps = {
@@ -76,6 +36,7 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
 
   const { snapshot, source, warning } = result.data;
   const { courses, hints } = coachingCourses(snapshot);
+  const references = coachingReferenceAssets(snapshot);
   const params = await searchParams;
   const selectedKey = coachingCourseKeyFromParam(params.course);
   const selectedCourse = courses.find((course) => course.key === selectedKey);
@@ -94,12 +55,10 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
             : "担当するコースを選ぶと、必要な種目だけを確認できます。"}</p>
         </header>
 
-        <details className="coaching-reference">
+        <details className="coaching-reference" id="coaching-map">
           <summary>指導の全体像を見る</summary>
           <div className="coaching-overview__images">
-            {OVERVIEW_IMAGES.map((image) => (
-              <ImageLightbox key={image.src} {...image} />
-            ))}
+            {references.slice(0, 2).map((asset) => <CoachingReferenceImage key={asset.name} asset={asset} rootSlug={snapshot.pages.find((page) => page.id === snapshot.rootPageId)?.slug} />)}
           </div>
         </details>
 
@@ -116,7 +75,13 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
           ))}
         </nav>
 
-        {selectedCourse ? <SelectedCourse course={selectedCourse} /> : null}
+        {selectedCourse ? (
+          <SelectedCourse
+            course={selectedCourse}
+            reference={references.find((asset) => asset.name === COURSE_REFERENCE_BY_KEY[selectedCourse.key])}
+            rootSlug={snapshot.pages.find((page) => page.id === snapshot.rootPageId)?.slug}
+          />
+        ) : null}
 
         <section className="home-section coaching-hints" aria-labelledby="coaching-hints-title">
           <div className="section-heading">
@@ -146,7 +111,15 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
   );
 }
 
-function SelectedCourse({ course }: { course: CoachingCourse }) {
+function SelectedCourse({
+  course,
+  reference,
+  rootSlug,
+}: {
+  course: CoachingCourse;
+  reference?: CoachingReferenceAsset;
+  rootSlug?: string;
+}) {
   return (
     <section
       className="coaching-course coaching-course--selected"
@@ -165,7 +138,11 @@ function SelectedCourse({ course }: { course: CoachingCourse }) {
       </header>
 
       <div className="coaching-course__poster">
-        <ImageLightbox {...COURSE_POSTERS[course.title]} />
+        {reference ? (
+          <CoachingReferenceImage asset={reference} rootSlug={rootSlug} />
+        ) : (
+          <p className="manual-image-fallback" role="status">Notionのコース資料を確認できません。コース概要や種目リンクから本文を確認してください。</p>
+        )}
       </div>
 
       <div className="coaching-step-heading">
@@ -191,4 +168,45 @@ function SelectedCourse({ course }: { course: CoachingCourse }) {
 
     </section>
   );
+}
+
+function CoachingReferenceImage({
+  asset,
+  rootSlug,
+}: {
+  asset: CoachingReferenceAsset;
+  rootSlug?: string;
+}) {
+  const src = safeImageUrl(asset.src);
+  const sourceSlug = asset.page?.slug ?? rootSlug;
+  const fallbackHref = sourceSlug ? `/manual/${encodeURIComponent(sourceSlug)}` : "/manuals";
+  if (!src) {
+    return (
+      <figure className="manual-image-fallback" role="status">
+        <p>Notionに登録された画像を表示できません。資料の説明と関連ページを確認してください。</p>
+        {asset.caption ? <figcaption>{asset.caption}</figcaption> : <figcaption>{asset.alt}</figcaption>}
+        <Link href={fallbackHref}>{asset.page?.title ?? "マニュアル一覧"}を開く</Link>
+      </figure>
+    );
+  }
+  return (
+    <ImageLightbox
+      key={`${asset.name}-${src}`}
+      src={src}
+      alt={asset.alt}
+      caption={asset.caption}
+      fallbackHref={fallbackHref}
+      fallbackLinkLabel={`${asset.page?.title ?? "マニュアル"}の本文を確認する`}
+    />
+  );
+}
+
+function safeImageUrl(value?: string): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }

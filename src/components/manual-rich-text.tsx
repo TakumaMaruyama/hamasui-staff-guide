@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { notionPageIdFromHref, type InternalManualLinks } from "@/src/lib/manuals/notion-page-links";
 import type { ManualRichText as ManualRichTextValue } from "@/src/types/manual";
 
 const NOTION_COLORS = new Set([
@@ -33,7 +35,7 @@ function safeHref(href?: string): string | undefined {
   }
 }
 
-function StyledText({ value }: { value: ManualRichTextValue }) {
+function StyledText({ value, pageLinks }: { value: ManualRichTextValue; pageLinks?: InternalManualLinks }) {
   let content: ReactNode = value.text;
   if (value.style.code) content = <code>{content}</code>;
   if (value.style.bold) content = <strong>{content}</strong>;
@@ -41,8 +43,17 @@ function StyledText({ value }: { value: ManualRichTextValue }) {
   if (value.style.underline) content = <u>{content}</u>;
   if (value.style.strikethrough) content = <s>{content}</s>;
 
+  const targetPageId = value.pageId?.replaceAll("-", "").toLowerCase()
+    ?? notionPageIdFromHref(value.href);
+  const internalPage = targetPageId ? pageLinks?.[targetPageId] : undefined;
   const href = safeHref(value.href);
-  if (href) {
+  if (internalPage) {
+    content = (
+      <Link href={`/manual/${encodeURIComponent(internalPage.slug)}`}>
+        {content}
+      </Link>
+    );
+  } else if (href) {
     const opensNewTab = /^https?:/i.test(href);
     content = (
       <a href={href} target={opensNewTab ? "_blank" : undefined} rel={opensNewTab ? "noopener noreferrer" : undefined}>
@@ -56,8 +67,8 @@ function StyledText({ value }: { value: ManualRichTextValue }) {
   return <span className={`notion-color notion-color--${color}`}>{content}</span>;
 }
 
-export function ManualRichText({ value }: { value: ManualRichTextValue[] }) {
-  return value.map((part, index) => <StyledText value={part} key={`${index}-${part.text}`} />);
+export function ManualRichText({ value, pageLinks }: { value: ManualRichTextValue[]; pageLinks?: InternalManualLinks }) {
+  return value.map((part, index) => <StyledText value={part} pageLinks={pageLinks} key={`${index}-${part.text}`} />);
 }
 
 export function richTextPlain(value: ManualRichTextValue[]): string {

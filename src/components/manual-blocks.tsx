@@ -6,13 +6,20 @@ import type {
   ManualTableBlock,
   ManualTableRowBlock,
 } from "@/src/types/manual";
+import type { InternalManualLinks } from "@/src/lib/manuals/notion-page-links";
 import { ImageLightbox } from "./image-lightbox";
 import { ManualRichText, richTextPlain } from "./manual-rich-text";
 
 type ManualBlocksProps = {
   blocks: ManualBlock[];
   pageTitle: string;
+  pageSlug?: string;
+  pageLinks?: InternalManualLinks;
 };
+
+function manualHref(slug?: string): string | undefined {
+  return slug ? `/manual/${encodeURIComponent(slug)}` : undefined;
+}
 
 function safeMediaUrl(value?: string): string | undefined {
   if (!value) return undefined;
@@ -24,12 +31,28 @@ function safeMediaUrl(value?: string): string | undefined {
   }
 }
 
-function BlockChildren({ block, pageTitle }: { block: ManualBlock; pageTitle: string }) {
+function BlockChildren({
+  block,
+  pageTitle,
+  pageSlug,
+  pageLinks,
+}: {
+  block: ManualBlock;
+  pageTitle: string;
+  pageSlug?: string;
+  pageLinks?: InternalManualLinks;
+}) {
   if (block.children.length === 0) return null;
-  return <ManualBlocks blocks={block.children} pageTitle={pageTitle} />;
+  return <ManualBlocks blocks={block.children} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} />;
 }
 
-function TableBlock({ block }: { block: ManualTableBlock }) {
+function TableBlock({
+  block,
+  pageLinks,
+}: {
+  block: ManualTableBlock;
+  pageLinks?: InternalManualLinks;
+}) {
   const rows = block.children.filter(
     (child): child is ManualTableRowBlock => child.type === "table_row",
   );
@@ -41,7 +64,7 @@ function TableBlock({ block }: { block: ManualTableBlock }) {
       <table>
         <tbody>
           {rows.map((row, rowIndex) => (
-            <tr key={row.id}>
+              <tr id={blockAnchorId(row.id)} key={row.id}>
               {row.cells.map((cell, cellIndex) => {
                 const isHeader =
                   (block.hasColumnHeader && rowIndex === 0) ||
@@ -49,7 +72,7 @@ function TableBlock({ block }: { block: ManualTableBlock }) {
                 const Cell = isHeader ? "th" : "td";
                 return (
                   <Cell key={`${row.id}-${cellIndex}`} scope={isHeader ? (rowIndex === 0 ? "col" : "row") : undefined}>
-                    <ManualRichText value={cell} />
+                    <ManualRichText value={cell} pageLinks={pageLinks} />
                   </Cell>
                 );
               })}
@@ -61,74 +84,97 @@ function TableBlock({ block }: { block: ManualTableBlock }) {
   );
 }
 
-function SingleBlock({ block, pageTitle }: { block: ManualBlock; pageTitle: string }): ReactNode {
+function SingleBlock({
+  block,
+  pageTitle,
+  pageSlug,
+  pageLinks,
+}: {
+  block: ManualBlock;
+  pageTitle: string;
+  pageSlug?: string;
+  pageLinks?: InternalManualLinks;
+}): ReactNode {
   const anchor = blockAnchorId(block.id);
   switch (block.type) {
     case "paragraph":
       return (
         <>
-          <p className={block.richText.length === 0 ? "empty-paragraph" : undefined}>
-            <ManualRichText value={block.richText} />
+          <p id={anchor} className={block.richText.length === 0 ? "empty-paragraph" : undefined}>
+            <ManualRichText value={block.richText} pageLinks={pageLinks} />
           </p>
-          <BlockChildren block={block} pageTitle={pageTitle} />
+          <BlockChildren block={block} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} />
         </>
       );
     case "heading_1":
     case "heading_2":
     case "heading_3": {
       const level = Number(block.type.slice(-1));
-      const content = <ManualRichText value={block.richText} />;
-      const children = <BlockChildren block={block} pageTitle={pageTitle} />;
+      const content = <ManualRichText value={block.richText} pageLinks={pageLinks} />;
+      const children = <BlockChildren block={block} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} />;
+      if (block.isToggleable) {
+        const Heading = level === 1 ? "h2" : level === 2 ? "h3" : "h4";
+        return <details className="manual-toggle manual-toggle--heading" id={anchor}>
+          <summary><Heading>{content}</Heading></summary>{children}
+        </details>;
+      }
       if (level === 1) return <section><h2 id={anchor}>{content}</h2>{children}</section>;
       if (level === 2) return <section><h3 id={anchor}>{content}</h3>{children}</section>;
       return <section><h4 id={anchor}>{content}</h4>{children}</section>;
     }
     case "toggle":
       return (
-        <details className="manual-toggle">
-          <summary><ManualRichText value={block.richText} /></summary>
-          <BlockChildren block={block} pageTitle={pageTitle} />
+        <details className="manual-toggle" id={anchor}>
+          <summary><ManualRichText value={block.richText} pageLinks={pageLinks} /></summary>
+          <BlockChildren block={block} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} />
         </details>
       );
     case "quote":
       return (
         <blockquote>
-          <ManualRichText value={block.richText} />
-          <BlockChildren block={block} pageTitle={pageTitle} />
+          <ManualRichText value={block.richText} pageLinks={pageLinks} />
+          <BlockChildren block={block} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} />
         </blockquote>
       );
     case "to_do":
       return (
-        <div className="manual-todo">
+        <div className="manual-todo" id={anchor}>
           <span aria-hidden="true">
             {block.checked ? "☑" : "☐"}
           </span>
-          <span><span className="sr-only">{block.checked ? "完了: " : "未完了: "}</span><ManualRichText value={block.richText} /></span>
+          <span><span className="sr-only">{block.checked ? "完了: " : "未完了: "}</span><ManualRichText value={block.richText} pageLinks={pageLinks} /></span>
         </div>
       );
     case "callout":
       return (
-        <aside className={`manual-callout manual-callout--${block.color ?? "default"}`}>
+        <aside id={anchor} className={`manual-callout manual-callout--${block.color ?? "default"}`}>
           <span aria-hidden="true">{block.icon ?? "i"}</span>
           <div>
-            <ManualRichText value={block.richText} />
-            <BlockChildren block={block} pageTitle={pageTitle} />
+            <ManualRichText value={block.richText} pageLinks={pageLinks} />
+            <BlockChildren block={block} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} />
           </div>
         </aside>
       );
     case "divider":
-      return <hr />;
+      return <hr id={anchor} />;
     case "image": {
       const src = safeMediaUrl(block.media.url);
       const caption = richTextPlain(block.media.caption);
       return src ? (
-        <ImageLightbox
+          <ImageLightbox
+            key={`${block.id}-${src}`}
           src={src}
           alt={caption || `${pageTitle}の説明画像`}
           caption={caption || undefined}
+            id={anchor}
+            fallbackHref={manualHref(pageSlug)}
         />
       ) : (
-        <div className="manual-image-fallback">画像を表示できません。</div>
+          <figure id={anchor} className="manual-image-fallback">
+            <p>画像を表示できません。Notionの画像URLが更新されている可能性があります。</p>
+            {caption ? <figcaption>{caption}</figcaption> : null}
+            {manualHref(pageSlug) ? <a href={manualHref(pageSlug)}>この画像を含むマニュアルを開く</a> : null}
+          </figure>
       );
     }
     case "video": {
@@ -138,7 +184,7 @@ function SingleBlock({ block, pageTitle }: { block: ManualBlock; pageTitle: stri
         ? /\.(mp4|webm|ogg)(?:$|[?#])/i.test(`${src} ${block.media.name ?? ""}`)
         : false;
       return src ? (
-        <figure className="manual-media">
+        <figure className="manual-media" id={anchor}>
           {isDirectVideo ? (
             <>
               {/* Notion APIは字幕trackを提供しないため、画面上のcaptionを併記する。 */}
@@ -157,7 +203,7 @@ function SingleBlock({ block, pageTitle }: { block: ManualBlock; pageTitle: stri
           {caption ? <figcaption>{caption}</figcaption> : null}
         </figure>
       ) : (
-        <div className="manual-media-fallback">動画を表示できません。</div>
+        <div className="manual-media-fallback" id={anchor}>動画を表示できません。</div>
       );
     }
     case "file":
@@ -165,70 +211,70 @@ function SingleBlock({ block, pageTitle }: { block: ManualBlock; pageTitle: stri
       const href = safeMediaUrl(block.media.url);
       const caption = richTextPlain(block.media.caption);
       return href ? (
-        <a className="manual-file" href={href} target="_blank" rel="noopener noreferrer">
+        <a id={anchor} className="manual-file" href={href} target="_blank" rel="noopener noreferrer">
           <span aria-hidden="true">{block.type === "pdf" ? "PDF" : "FILE"}</span>
           <span>{caption || block.media.name || "ファイルを開く"}<span className="sr-only">（新しいタブで開きます）</span></span>
         </a>
       ) : (
-        <div className="manual-media-fallback">ファイルを表示できません。</div>
+        <div className="manual-media-fallback" id={anchor}>ファイルを表示できません。</div>
       );
     }
     case "bookmark": {
       const href = safeMediaUrl(block.url);
       const label = richTextPlain(block.caption) || block.url || "参考リンク";
       return href ? (
-        <a className="manual-bookmark" href={href} target="_blank" rel="noopener noreferrer">
+        <a id={anchor} className="manual-bookmark" href={href} target="_blank" rel="noopener noreferrer">
           <span>{label}<span className="sr-only">（新しいタブで開きます）</span></span><span aria-hidden="true">↗</span>
         </a>
       ) : (
-        <p>{label}</p>
+        <p id={anchor}>{label}</p>
       );
     }
     case "code":
       return (
         <figure className="manual-code">
-          <pre><code><ManualRichText value={block.richText} /></code></pre>
-          {block.caption.length ? <figcaption><ManualRichText value={block.caption} /></figcaption> : null}
+          <pre id={anchor}><code><ManualRichText value={block.richText} pageLinks={pageLinks} /></code></pre>
+          {block.caption.length ? <figcaption><ManualRichText value={block.caption} pageLinks={pageLinks} /></figcaption> : null}
         </figure>
       );
     case "table":
-      return <TableBlock block={block} />;
+      return <TableBlock block={block} pageLinks={pageLinks} />;
     case "table_row":
       return (
-        <div className="manual-table-row-fallback">
-          {block.cells.map((cell, index) => <span key={`${block.id}-${index}`}><ManualRichText value={cell} /></span>)}
+        <div className="manual-table-row-fallback" id={anchor}>
+          {block.cells.map((cell, index) => <span key={`${block.id}-${index}`}><ManualRichText value={cell} pageLinks={pageLinks} /></span>)}
         </div>
       );
     case "column_list":
-      return <div className="manual-columns"><BlockChildren block={block} pageTitle={pageTitle} /></div>;
+      return <div id={anchor} className="manual-columns"><BlockChildren block={block} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} /></div>;
     case "column":
-      return <div className="manual-column"><BlockChildren block={block} pageTitle={pageTitle} /></div>;
+      return <div id={anchor} className="manual-column"><BlockChildren block={block} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} /></div>;
     case "synced_block":
-      return <BlockChildren block={block} pageTitle={pageTitle} />;
+      return <div id={anchor}><BlockChildren block={block} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} /></div>;
     case "child_page":
       return (
-        <Link className="child-page-link" href={`/manual/${encodeURIComponent(block.slug)}`}>
+        <Link id={anchor} className="child-page-link" href={`/manual/${encodeURIComponent(block.slug)}`}>
           <span><strong>{block.title}</strong><small>関連するマニュアル</small></span>
           <span aria-hidden="true">→</span>
         </Link>
       );
     case "link_to_page":
       return block.title && block.slug ? (
-        <Link className="child-page-link" href={`/manual/${encodeURIComponent(block.slug)}`}>
+        <Link id={anchor} className="child-page-link" href={`/manual/${encodeURIComponent(block.slug)}`}>
           <span><strong>{block.title}</strong><small>関連するマニュアル</small></span>
           <span aria-hidden="true">→</span>
         </Link>
       ) : (
-        <div className="manual-unsupported" role="note">
+        <div id={anchor} className="manual-unsupported" role="note">
           このリンク先はアプリ内で表示できません。Notionで確認してください。
         </div>
       );
     case "child_database":
       return (
-        <div className="manual-unsupported">
+        <div id={anchor} className="manual-unsupported">
           <strong>{block.title}</strong>
           {block.children.length > 0 ? (
-            <BlockChildren block={block} pageTitle={pageTitle} />
+              <BlockChildren block={block} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} />
           ) : (
             <p>
               {block.isLoaded
@@ -240,14 +286,14 @@ function SingleBlock({ block, pageTitle }: { block: ManualBlock; pageTitle: stri
       );
     case "unsupported":
       return (
-        <div className="manual-unsupported" role="note">
+        <div id={anchor} className="manual-unsupported" role="note">
           この形式の内容はアプリ内で表示できません。Notionで確認してください。
         </div>
       );
   }
 }
 
-export function ManualBlocks({ blocks, pageTitle }: ManualBlocksProps) {
+export function ManualBlocks({ blocks, pageTitle, pageSlug, pageLinks }: ManualBlocksProps) {
   const rendered: ReactNode[] = [];
   let index = 0;
 
@@ -260,9 +306,9 @@ export function ManualBlocks({ blocks, pageTitle }: ManualBlocksProps) {
         const item = blocks[index];
         if (item.type !== type) break;
         items.push(
-          <li key={item.id}>
-            <ManualRichText value={item.richText} />
-            <BlockChildren block={item} pageTitle={pageTitle} />
+          <li id={blockAnchorId(item.id)} key={item.id}>
+            <ManualRichText value={item.richText} pageLinks={pageLinks} />
+            <BlockChildren block={item} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} />
           </li>,
         );
         index += 1;
@@ -272,7 +318,7 @@ export function ManualBlocks({ blocks, pageTitle }: ManualBlocksProps) {
       continue;
     }
 
-    rendered.push(<Fragment key={block.id}>{SingleBlock({ block, pageTitle })}</Fragment>);
+    rendered.push(<Fragment key={block.id}>{SingleBlock({ block, pageTitle, pageSlug, pageLinks })}</Fragment>);
     index += 1;
   }
 

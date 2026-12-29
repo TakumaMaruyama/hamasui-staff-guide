@@ -40,7 +40,23 @@ const snapshot: ManualSnapshot = {
           slug: item.slug,
           children: [],
         })),
-      }],
+      }, ...[
+        ["hs-v4-policy.svg", "指導の考え方"],
+        ["hs-v4-map.svg", "昇級の見取り図"],
+        ["hs-v4-intro.svg", "初級の説明"],
+        ["hs-v4-middle.svg", "中級の説明"],
+        ["hs-v4-upper.svg", "上級の説明"],
+        ["hs-v4-team.svg", "チャレンジの説明"],
+      ].map(([name, caption], index) => ({
+        id: `reference-${index}`,
+        type: "image" as const,
+        media: {
+          name,
+          url: `https://assets.example.test/${name}`,
+          caption: [{ text: caption, style: { bold: false, italic: false, underline: false, strikethrough: false, code: false, color: "default" } }],
+        },
+        children: [],
+      }))],
     },
     ...pages,
   ],
@@ -54,25 +70,26 @@ vi.mock("@/src/lib/manuals/server", () => ({
 }));
 
 describe("指導を探す画面", () => {
-  it("未選択では4コースの選択と全体資料だけを表示する", async () => {
+  it("未選択では4コースとNotionから取得した全体資料だけを表示する", async () => {
     const { default: CoachingPage } = await import("../app/(protected)/coaching/page");
     const html = renderToStaticMarkup(await CoachingPage({ searchParams: Promise.resolve({}) }));
     const imageSources = Array.from(html.matchAll(/<img[^>]+src="([^"]+)"/g), (match) => match[1]);
 
     expect(imageSources).toEqual([
-      "/images/coaching/coaching-philosophy.jpg",
-      "/images/coaching/course-map.jpg",
+      "https://assets.example.test/hs-v4-policy.svg",
+      "https://assets.example.test/hs-v4-map.svg",
     ]);
     expect(html).toContain("担当するコースを選ぶと");
     expect(html).not.toContain("coaching-prompt");
     expect(html).toContain("指導のヒント");
+    expect(html).toContain("昇級の見取り図");
     expect(html).toContain("course=beginner");
     expect(html).toContain("course=challenge");
     expect(html).not.toContain("顔つけ");
     expect(html.indexOf("指導の全体像を見る")).toBeLessThan(html.indexOf('aria-label="コースを選ぶ"'));
   });
 
-  it("選択したコースの種目と資料だけを表示する", async () => {
+  it("選択したコースのNotion資料と種目だけを表示する", async () => {
     const { default: CoachingPage } = await import("../app/(protected)/coaching/page");
     const html = renderToStaticMarkup(await CoachingPage({
       searchParams: Promise.resolve({ course: "beginner" }),
@@ -80,13 +97,13 @@ describe("指導を探す画面", () => {
     const imageSources = Array.from(html.matchAll(/<img[^>]+src="([^"]+)"/g), (match) => match[1]);
 
     expect(imageSources).toEqual([
-      "/images/coaching/coaching-philosophy.jpg",
-      "/images/coaching/course-map.jpg",
-      "/images/coaching/beginner-course.jpg",
+      "https://assets.example.test/hs-v4-policy.svg",
+      "https://assets.example.test/hs-v4-map.svg",
+      "https://assets.example.test/hs-v4-intro.svg",
     ]);
     expect(html).toContain("初級コースの種目から");
     expect(html).toContain("顔つけ");
-    expect(html).not.toContain("intermediate-course.jpg");
+    expect(html).not.toContain("hs-v4-middle.svg");
     expect(html.indexOf("coaching-course__poster")).toBeLessThan(html.indexOf("確認する種目を選ぶ"));
     expect(html).not.toContain('<details class="coaching-course__poster">');
   });

@@ -71,6 +71,18 @@ describe("manual block renderer", () => {
     expect(html).not.toContain("この形式の内容はアプリ内で表示できません");
   });
 
+  it("renders toggleable headings as addressable details controls", () => {
+    const toggleHeading = blockFromNotion(
+      { id: "folded-heading", type: "heading_2", heading_2: { rich_text: rich("折りたたみ見出し"), is_toggleable: true } },
+      [blockFromNotion({ id: "inside", type: "paragraph", paragraph: { rich_text: rich("内側の本文") } })],
+    );
+    const html = renderToStaticMarkup(<ManualBlocks blocks={[toggleHeading]} pageTitle="マニュアル" />);
+
+    expect(html).toContain('<details class="manual-toggle manual-toggle--heading" id="block-folded-heading">');
+    expect(html).toContain("内側の本文");
+    expect(html).toContain('id="block-inside"');
+  });
+
   it("keeps an unresolved shortcut visible without creating a broken link", () => {
     const shortcut: ManualBlock = {
       id: "missing-shortcut",

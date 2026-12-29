@@ -4,6 +4,7 @@ modules = ["nodejs-24"]
 deploymentTarget = "vm"
 build = "npm run build"
 run = "npm run start"
+ignorePorts = false
 
 [workflows]
 runButton = "Project"

@@ -4,6 +4,7 @@ import { cache } from "react";
 import { ManualArticle } from "@/src/components/manual-article";
 import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
 import { pageBySlug, pageNavigation } from "@/src/lib/manuals/presentation";
+import { internalManualLinks } from "@/src/lib/manuals/notion-page-links";
 import { loadManualSnapshot } from "@/src/lib/manuals/server";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ const loadManualPage = cache(async (slug: string) => {
   return {
     ok: true as const,
     page,
+    pageLinks: internalManualLinks(snapshot),
     source,
     navigation: page ? pageNavigation(snapshot, page) : undefined,
     syncedAt: snapshot.syncedAt,
@@ -42,6 +44,7 @@ export default async function ManualPage({ params }: ManualPageProps) {
       {loaded.source === "stale" ? <StaleWarning syncedAt={loaded.syncedAt} /> : null}
       <ManualArticle
         page={loaded.page}
+        pageLinks={loaded.pageLinks}
         previous={loaded.navigation.previous}
         next={loaded.navigation.next}
       />

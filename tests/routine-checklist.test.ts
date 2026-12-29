@@ -40,6 +40,8 @@ describe("routine checklist", () => {
       block("bullet", "bulleted_list_item", "出席簿を置く"),
       block("number", "numbered_list_item", "人数を確認する"),
       block("dots", "paragraph", "・ヘルパーを出す・コースロープを確認"),
+      block("shift", "paragraph", "・シフト表に色を塗る・出席簿を配る"),
+      block("compound", "paragraph", "あおり・足を確認する"),
       block("parent", "paragraph", "説明文", [block("nested", "bulleted_list_item", "子どもの名前を確認")]),
     ];
 
@@ -49,10 +51,38 @@ describe("routine checklist", () => {
       "人数を確認する",
       "ヘルパーを出す",
       "コースロープを確認",
+      "シフト表に色を塗る",
+      "出席簿を配る",
+      "あおり・足を確認する",
       "子どもの名前を確認",
     ]);
     expect(items[0].key).toBe(routineChecklistItemKey("lesson", "bullet", "出席簿を置く"));
     expect(routineChecklistItems("lesson", "自由泳ぎ", blocks)).toEqual([]);
+  });
+
+  it("recognizes all six routine pages and includes Notion to-do blocks", () => {
+    const titles = ["開館準備", "出勤時", "レッスン準備", "片付け", "着替え", "閉館作業"];
+    const todo: ManualBlock = {
+      id: "todo",
+      type: "to_do",
+      richText: text("補給弁を確認する"),
+      checked: false,
+      children: [],
+    };
+    for (const title of titles) {
+      expect(routineChecklistItems("page", title, [
+        todo,
+      ]).map((item) => item.text)).toEqual(["補給弁を確認する"]);
+    }
+    const openingTodo: ManualBlock = {
+      id: "opening",
+      type: "to_do",
+      richText: text("開館時は補給弁を自動から閉にする"),
+      checked: false,
+      children: [],
+    };
+    expect(routineChecklistItems("opening", "開館準備", [openingTodo]).map((item) => item.text))
+      .toEqual(["開館時は補給弁を自動から閉にする"]);
   });
 
   it("changes the storage identifier when the source block or wording changes", () => {
