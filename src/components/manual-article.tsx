@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Composer } from "@/src/components/guide/composer";
 import { blockAnchorId, formatDate } from "@/src/lib/manuals/presentation";
 import { isRoutineChecklistPage } from "@/src/lib/routine-checklist";
 import type { ManualPage } from "@/src/types/manual";
@@ -103,6 +104,7 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
         </nav>
       ) : null}
 
+      <div className="guide-panel"><Composer target={page.slug} /></div>
       <div className="manual-footer-actions">
         <SyncButton />
       </div>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Feed, LessonLinks } from "@/src/components/guide/feed";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ManualLoading } from "@/src/components/manual-loading";
@@ -69,13 +70,17 @@ async function HomeContent() {
       </section>
 
       <div className="page-container home-content">
+        <LessonLinks />
         <section className="home-coaching-panel" aria-labelledby="home-coaching-title">
           <div className="section-heading">
             <div>
               <p className="eyebrow">コースから選ぶ</p>
               <h2 id="home-coaching-title">指導を探す</h2>
             </div>
-            <Link href="/coaching">選び方を見る</Link>
+            <div className="guide-actions">
+              <Link href="/coaching">選び方を見る</Link>
+              <Link href="#latest">新着を見る ↓</Link>
+            </div>
           </div>
 
           <div className="home-course-grid">
@@ -111,6 +116,7 @@ async function HomeContent() {
 
         <div className="home-search"><SearchForm /></div>
 
+        <Feed />
         <ManualPreferenceLists pages={pageSummaries} />
 
         <section className="field-command-panel" aria-labelledby="field-command-title">

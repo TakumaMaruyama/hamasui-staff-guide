@@ -1,0 +1,106 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { history, monthOf, type Post } from "@/src/lib/guide/records";
+import { staffSearch } from "@/src/lib/guide/search";
+import { browserKey, errorText, send } from "./client";
+import { Composer } from "./composer";
+
+export function LessonLinks() {
+  return <nav className="guide-links" aria-label="レッスン">
+    <Link href="/monthly">月間メニュー</Link>
+    <Link href="/reflection">振り返り</Link>
+  </nav>;
+}
+
+function Item({ item, posts, refresh }: { item: Post; posts: Post[]; refresh: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const count = posts.filter(row => row.parent === item.id).length;
+  const root = item.parent ? posts.find(row => row.id === item.parent) : undefined;
+  const topic = "/ideas?topic=" + encodeURIComponent(item.parent || item.id);
+  const when = new Date(item.created).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return <article id={item.id} className="guide-item">
+    <div className="guide-meta">
+      <strong>{item.kind === "投稿" && item.target === "ideas" ? "アイデア" : item.kind}</strong>
+      <time dateTime={item.created}>{when}</time>
+      {item.target && item.target !== "ideas" && <Link href={item.target === "monthly" ? "/monthly" : "/manual/" + encodeURIComponent(item.target)}>対象ページ</Link>}
+    </div>
+    {root && <Link href={topic} className="guide-parent">元の投稿 {root.body}</Link>}
+    <p>{item.body}</p>
+    {item.kind !== "改訂" && <div className="guide-actions">
+      <button type="button" aria-pressed={item.liked} disabled={busy || item.liked} onClick={async () => {
+        setBusy(true);
+        try {
+          await send("react", { id: item.id, browser: browserKey() });
+          refresh();
+        } catch (error) { setError(errorText(error)); }
+        finally { setBusy(false); }
+      }}>参考になった {item.reactions}件</button>
+      {!item.parent && <Link href={topic}>返信 {count}件</Link>}
+      {!item.parent && item.target === "ideas" && <Link href={"/monthly?idea=" + encodeURIComponent(item.id)}>月間案の候補にする</Link>}
+      <Composer parent={item.parent || item.id} onChange={refresh} />
+    </div>}
+    {error && <p role="alert">{error}</p>}
+  </article>;
+}
+
+function History({ posts }: { posts: Post[] }) {
+  const [month, setMonth] = useState(monthOf(new Date().toISOString()));
+  const changes = history(posts.map(row => ({ ...row, state: "公開" })), month);
+  return <details className="guide-history">
+    <summary>みんなで変えたところ</summary>
+    <label>対象月<input type="month" value={month} onChange={event => setMonth(event.target.value)} /></label>
+    <p>共有されたアイデア {changes.ideas.length}件 ・ 改訂 {changes.revisions.length}件 ・ 追加した練習例 {changes.examples.length}件</p>
+    {changes.revisions.map(row => <Link key={row.id} href={"/manual/" + encodeURIComponent(row.target)}>{row.body}</Link>)}
+    {changes.examples.map(row => <Link key={row.id} href={"/ideas?topic=" + row.id}>{row.body}</Link>)}
+  </details>;
+}
+
+export function Feed({ topic, query, ideas = false }: { topic?: string; query?: string; ideas?: boolean }) {
+  const [rows, setRows] = useState<Post[]>();
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState("");
+  const requestId = useRef(0);
+  const refresh = useCallback(async () => {
+    const seq = ++requestId.current;
+    try {
+      const result = await send<{ posts: Post[] }>("posts", { browser: browserKey() });
+      if (seq === requestId.current) {
+        setRows(result.posts);
+        setError("");
+      }
+    } catch (error) {
+      if (seq === requestId.current) {
+        setRows(undefined);
+        setError(errorText(error));
+      }
+    }
+  }, []);
+  useEffect(() => {
+    queueMicrotask(() => void refresh());
+    const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { document.removeEventListener("visibilitychange", onVisible); };
+  }, [refresh]);
+  const posts = rows ?? [];
+  const results = topic ? posts.filter(row => row.id === topic || row.parent === topic).reverse()
+    : query ? staffSearch(posts, query)
+    : ideas ? posts.filter(row => row.target === "ideas" && row.kind === "投稿" && row.body.includes(filter))
+    : posts.slice(0, 5);
+  return <section id={!ideas && !query ? "latest" : undefined} className="guide-panel" aria-label={query ? "スタッフの実践例" : ideas ? "アイデア図鑑" : "新着"}>
+    <div className="section-heading">
+      <h2>{query ? "スタッフの実践例" : ideas ? "そのアイデア、いただきます！" : "新着"}</h2>
+      <button type="button" onClick={refresh}>更新</button>
+    </div>
+    {query && <small>スタッフの工夫や体験です。公式の手順は上のマニュアルで確認してください。</small>}
+    {!query && !ideas && <div className="guide-actions"><Link href="/ideas">そのアイデア、いただきます！</Link><History posts={posts} /></div>}
+    {ideas && !topic && <label>声かけや練習を探す<input type="search" value={filter} onChange={event => setFilter(event.target.value)} /></label>}
+    {topic && <Link href="/ideas">図鑑に戻る</Link>}
+    {!topic && <Composer target={ideas ? "ideas" : ""} onChange={refresh} />}
+    {error ? <p role="status">{error}</p> : !rows ? <p>読み込み中…</p> : !results.length ?
+      <p>{topic ? "この話題は公開されていません。" : query ? "該当する実践例はありません。" : "まだ投稿はありません。"}</p> :
+      results.map(item => <Item key={item.id} item={item} posts={posts} refresh={refresh} />)}
+  </section>;
+}

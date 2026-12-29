@@ -32,6 +32,16 @@ export class NotionManualRepository {
     return this.cache.get(() => this.fetchSnapshot(), force);
   }
 
+  async verifyPages(snapshot: ManualSnapshot, ids: string[]) {
+    for (const id of ids) {
+      const page = snapshot.pages.find(item => item.id === id);
+      const current = await this.gateway.retrievePage(id);
+      if (!page?.lastEditedTime || current.last_edited_time !== page.lastEditedTime ||
+        current.in_trash || current.is_archived || current.archived) return false;
+    }
+    return true;
+  }
+
   private async fetchSnapshot(): Promise<ManualSnapshot> {
     const pages: ManualPage[] = [];
     const pageIds = new Set<string>();

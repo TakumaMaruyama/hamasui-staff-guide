@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LessonLinks } from "@/src/components/guide/feed";
 import type { Metadata } from "next";
 import { ImageLightbox } from "@/src/components/image-lightbox";
 import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
@@ -55,6 +56,7 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
             : "担当するコースを選ぶと、必要な種目だけを確認できます。"}</p>
         </header>
 
+        <LessonLinks />
         <details className="coaching-reference" id="coaching-map">
           <summary>指導の全体像を見る</summary>
           <div className="coaching-overview__images">

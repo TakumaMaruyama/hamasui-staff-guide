@@ -1,0 +1,135 @@
+.guide-links, .guide-actions, .guide-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.guide-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 16px;
+}
+
+.guide-links a, .guide-panel button, .guide-actions > a, .guide-history summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  background: white;
+  color: var(--navy-800);
+  font-size: .9rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.guide-links a, .guide-panel .guide-primary {
+  background: var(--navy-800);
+  color: white;
+  border-color: var(--navy-800);
+  font-size: 1rem;
+  min-height: 50px;
+}
+
+.guide-links a:last-child {
+  background: var(--blue-700);
+  border-color: var(--blue-700);
+}
+
+.guide-panel button:disabled {
+  cursor: default;
+  opacity: .65;
+}
+
+.guide-panel button[aria-pressed="true"] {
+  background: var(--blue-100);
+  color: var(--navy-900);
+  opacity: 1;
+}
+
+.guide-panel {
+  margin: 18px 0;
+  padding: clamp(14px, 3vw, 24px);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.guide-panel .section-heading {
+  align-items: center;
+  gap: 8px;
+}
+
+.guide-panel h2, .guide-panel h3 {
+  color: var(--navy-900);
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+
+.guide-panel h3 { font-size: 1rem; }
+.guide-panel p { margin: 8px 0; white-space: pre-wrap; }
+.guide-panel small, .guide-meta { color: var(--muted); font-size: .85rem; }
+.guide-panel a:not(.guide-actions a) { color: var(--blue-700); text-decoration: underline; font-weight: 700; }
+.guide-panel label, .guide-panel fieldset, .guide-panel form { display: grid; gap: 8px; min-width: 0; }
+.guide-panel label, .guide-panel legend { font-weight: 700; }
+.guide-panel legend { margin-bottom: 6px; }
+.guide-panel label:has(input:is([type="radio"], [type="checkbox"])) { display: flex; align-items: center; min-height: 42px; }
+.guide-panel input:is([type="radio"], [type="checkbox"]) { width: 20px; height: 20px; flex: none; accent-color: var(--blue-700); }
+.guide-panel input:not([type="radio"], [type="checkbox"]), .guide-panel select, .guide-panel textarea {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  min-height: 44px;
+  font-weight: 400;
+  font-size: 1rem;
+}
+
+.guide-panel textarea { min-height: 90px; resize: vertical; }
+.guide-panel form, .guide-compose, .guide-history, .guide-panel > label { margin-top: 14px; }
+.guide-actions .guide-compose, .guide-actions .guide-history { margin: 0; }
+.guide-actions > :has(form), .guide-actions > details[open], .guide-actions > .guide-success { flex-basis: 100%; }
+.guide-item, .guide-round { padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--line); }
+.guide-meta strong { background: var(--blue-100); color: var(--navy-800); padding: 2px 8px; border-radius: 6px; }
+.guide-parent, .guide-history > a { display: block; margin-top: 10px; }
+.guide-success, .guide-notice, .guide-adjust {
+  padding: 14px;
+  background: var(--blue-50);
+  border-radius: var(--radius-md);
+  margin-top: 10px;
+}
+
+.guide-success > strong { display: block; margin-bottom: 8px; }
+.guide-panel [role="alert"], .guide-notice[role="alert"] { color: var(--warning); }
+.guide-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); gap: 12px; }
+.guide-round li { display: grid; grid-template-columns: 3.4rem minmax(0,1fr) auto; align-items: start; gap: 9px; padding: 9px 0; }
+.guide-round li b { color: var(--blue-700); }
+.guide-adjust { grid-column: 1 / -1; }
+.guide-adjust button { margin: 8px 6px 0 0; }
+.guide-panel .guide-score { display: grid; grid-template-columns: minmax(0,1fr) minmax(105px,30%); align-items: center; }
+.guide-panel :is(button, a):hover { text-decoration: underline; }
+.guide-panel :is(h2, h3) { overflow-wrap: anywhere; }
+.guide-panel .section-heading > a { font-size: .9rem; }
+
+@media (max-width: 440px) {
+  .home-priority-guides a { font-size: .78rem; padding-inline: 9px; }
+  .home-coaching-panel .guide-actions { justify-content: flex-end; }
+  .home-coaching-panel .section-heading > div:first-child { flex-shrink: 0; }
+  .home-coaching-panel .section-heading h2 { white-space: nowrap; font-size: 1.2rem; }
+  .home-coaching-panel .guide-actions a { font-size: .8rem; padding: 4px 6px; min-height: 35px; }
+  .guide-panel .section-heading { flex-wrap: wrap; }
+  .guide-panel .section-heading h2 { flex: 1; }
+  .guide-actions { gap: 7px; }
+  .guide-actions > a, .guide-panel button, .guide-history summary { padding: 8px 10px; }
+  .guide-round li { grid-template-columns: 2.8rem minmax(0,1fr) auto; gap: 6px; }
+  .guide-panel .guide-score { font-size: .92rem; }
+}

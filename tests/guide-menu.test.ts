@@ -1,0 +1,85 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ManualPage, ManualSnapshot } from "@/src/types/manual";
+import { buildPlan, courses, defaults, feedback, focusOptions, propose, replaceExercise, savedPlans, validPlan, type Plan } from "@/src/lib/guide/menu";
+import { BadInput, Unavailable, type Entry } from "@/src/lib/guide/records";
+
+function page(title: string, parentId?: string): ManualPage {
+  return { title, slug: title, id: title, parentId, breadcrumbs: [], headings: [], plainText: "", blocks: [] };
+}
+const root = page("root");
+root.blocks = [{
+  id: "db", type: "child_database", title: "B業務DB", isLoaded: true,
+  children: courses.map(title => ({ id: title, type: "child_page", title, pageId: title, slug: title, children: [] })),
+}];
+const names = {
+  初級: ["顔つけ", "バタ足", "ラッコ", "クジラ", "ボビング（水中ジャンプ）", "ヘルパー無し", "初級の15m練習・記録会の準備", "自由泳ぎ"],
+  中級: ["背面キック", "クロール", "潜水", "中級｜息継ぎのリズムを保つ15m", "30mクロール｜帰りも息継ぎを続ける"],
+  上級: ["バタフライ", "背泳ぎ", "平泳ぎ", "ターン"],
+};
+const snapshot: ManualSnapshot = {
+  rootPageId: root.id, syncedAt: "2026-08-01T00:00:00Z",
+  pages: [root, ...courses.flatMap(course => [page(course), ...names[course].map(name => page(name, course))])],
+};
+const settings = { course: "中級" as const, ...defaults("中級"), group: "水曜", month: "2026-09", focus: "クロールの息継ぎ" };
+const plan = buildPlan(settings, snapshot);
+
+describe("月間案と振り返り", () => {
+  it("3コースの初期値とすべての重点を、公式の見出しがなくても構成できる", () => {
+    for (const course of courses) {
+      expect(defaults(course)).toEqual({ people: course === "上級" ? 12 : 8, minutes: 40, count: 4 });
+      for (const focus of ["", ...focusOptions[course]]) {
+        const result = buildPlan({ ...settings, course, focus, ...defaults(course) }, snapshot);
+        expect(validPlan(result).rounds).toHaveLength(4);
+        expect(result.rounds.every(row => row[3].name === result.rounds[0][3].name)).toBe(true);
+      }
+    }
+    expect(plan.rounds[0].map(item => item.minutes)).toEqual([4, 8, 8, 12, 4, 4]);
+    expect(plan.rounds[0].slice(1, 4).map(item => item.name)).toEqual(["バタ足", "背面キック", "中級｜息継ぎのリズムを保つ15m"]);
+    expect(() => buildPlan({ ...settings, focus: "公式にない練習" }, snapshot)).toThrow(Unavailable);
+    expect(validPlan(buildPlan({ ...settings, count: 6, minutes: 35, people: 7, focus: "潜水" }, snapshot)).rounds).toHaveLength(6);
+  });
+
+  it("同じクラスの前月だけを使い、自由記述を指導上の傾向に変換する", async () => {
+    const notes = ["山田さんは短く区切ると続けられた", "板の配布に時間がかかった", "電話 09012345678"];
+    const review = { round: 1, level: "難しい", status: "実施", scores: ["", "難しい", "", "", "", ""], notes };
+    const record = (id: string, plan: Plan) => ({ id, plan, feedback: [review] });
+    const generate = vi.fn(async () => ({ change: "短く区切る", reason: "難しいと感じた練習がある" }));
+    const previous = { ...plan, month: "2026-08" };
+    await propose(settings, [record("a", previous), record("b", { ...previous, group: "土曜" }), record("c", plan)], generate);
+    const payload = JSON.stringify(generate.mock.calls);
+    expect(payload).toContain("短い区間に分ける");
+    expect(payload).toContain("用具の準備や配布");
+    expect(payload).not.toMatch(/山田|電話|090|土曜|水曜|2026|配布に時間/);
+    expect(payload.match(/短い区間/g)).toHaveLength(1);
+    expect(await propose({ ...settings, group: "" }, [record("a", previous)], generate)).toBeNull();
+    expect(await propose(settings, [record("c", plan)], generate)).toBeNull();
+  });
+
+  it("版と対象回を照合し、共有しても記録自体は残す", () => {
+    const row: Entry = { id: "v1", kind: "案", state: "保存", parent: "", target: "中級/水曜/2026-09", body: JSON.stringify(plan), created: snapshot.syncedAt };
+    const review = { round: 2, level: "難しい", status: "一部実施", scores: ["", "", "", "", "", ""], notes: ["短い区間に分けた", "声かけを工夫", ""] };
+    const saved = savedPlans([row, { ...row, id: "v2" }, { ...row, id: "feedback", kind: "振り返り", parent: "v1", body: JSON.stringify(review) }]);
+    expect(saved[0].feedback).toEqual([review]);
+    expect(saved[1].feedback).toEqual([]);
+    expect(() => feedback({ ...review, round: 5 }, plan)).toThrow(BadInput);
+  });
+
+  it("時間・用具・重点・カテゴリを検証して一つだけ変える", async () => {
+    const swap = (minutes: number, note: string) => replaceExercise(plan, 1, 1, "用具なし", snapshot, [],
+      async () => ({ index: 0, minutes, note }));
+    const adjusted = await swap(8, "短い距離で繰り返す");
+    expect(adjusted.rounds[0][1]).not.toEqual(plan.rounds[0][1]);
+    expect(adjusted.rounds[0].slice(2)).toEqual(plan.rounds[0].slice(2));
+    expect(adjusted.rounds.slice(1)).toEqual(plan.rounds.slice(1));
+    expect(adjusted.focus).toEqual(plan.focus);
+    await expect(swap(9, "短い距離で繰り返す")).rejects.toThrow(Unavailable);
+    await expect(swap(8, "板を使う")).rejects.toThrow(Unavailable);
+    await expect(replaceExercise(plan, 1, 1, "簡単に", snapshot, [], async () => { throw new Error(); })).rejects.toThrow();
+    expect(plan.rounds[0][1].name).toBe("バタ足");
+    const different = await replaceExercise(plan, 1, 3, "別の練習", snapshot, [], async () => ({
+      index: 0, minutes: 12, note: "クロールで息継ぎのリズムを保ちます。",
+    }));
+    expect(different.rounds[0][3].name).toBe("30mクロール｜帰りも息継ぎを続ける");
+    expect(different.focus).toBe(plan.focus);
+  });
+});

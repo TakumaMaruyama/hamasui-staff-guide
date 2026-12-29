@@ -1,3 +1,5 @@
+"use client";
+
 type SearchFormProps = {
   defaultValue?: string;
   compact?: boolean;
@@ -7,6 +9,11 @@ export function SearchForm({ defaultValue = "", compact = false }: SearchFormPro
   return (
     <form
       action="/search"
+      onSubmit={event => {
+        const query = new FormData(event.currentTarget).get("q");
+        try { sessionStorage.setItem("hamasui:search", String(query ?? "").slice(0, 120)); }
+        catch { /* Manual search remains available. */ }
+      }}
       className={compact ? "search-form search-form--compact" : "search-form"}
       role="search"
     >

@@ -5,7 +5,9 @@ import { SearchForm } from "@/src/components/search-form";
 import { SearchScrollRestoration } from "@/src/components/manual-anchor-behavior";
 import { SearchResultLink } from "@/src/components/search-result-link";
 import { loadManualSnapshot } from "@/src/lib/manuals/server";
-import { searchManual } from "@/src/lib/search";
+import { emergencySearch, officialSearch, searchTerms } from "@/src/lib/guide/search";
+import { Feed } from "@/src/components/guide/feed";
+import { Answers } from "@/src/components/guide/answers";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +26,8 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const loaded = await loadManualSnapshot();
   if (!loaded.ok) return <div className="page-container page-container--state"><ManualUnavailable /></div>;
   const { snapshot, source } = loaded.data;
-  const results = query.trim() ? searchManual(snapshot, query) : [];
+  const results = query.trim() ? officialSearch(snapshot, query) : [];
+  const safety = query.trim() && emergencySearch(query, snapshot);
 
   return (
     <div className="page-container standard-page search-page">
@@ -37,12 +40,16 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       </header>
       <SearchForm defaultValue={query} />
 
+      {query.trim() && searchTerms(query).length > 1 && <div className="guide-actions">
+        <span>言い換え候補</span>
+        {searchTerms(query).slice(1).map(term => <Link key={term} href={"/search?q=" + encodeURIComponent(term)}>{term}</Link>)}
+      </div>}
       {query.trim() ? (
         <section className="search-results" aria-labelledby="results-title">
           <div className="section-heading">
             <div>
               <p className="eyebrow">「{query}」の検索結果</p>
-              <h2 id="results-title">{results.length}件見つかりました</h2>
+              <h2 id="results-title">公式マニュアル {results.length}件</h2>
             </div>
           </div>
           {results.length > 0 ? (
@@ -91,6 +98,13 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           </div>
         </div>
       )}
+      {safety && <div className="guide-panel">
+        <Link href="/emergency">安全・緊急対応の公式手順を見る</Link>
+      </div>}
+      {query.trim() && !safety && <>
+        <Feed query={query} />
+        <Answers query={query} key={query} />
+      </>}
     </div>
   );
 }
