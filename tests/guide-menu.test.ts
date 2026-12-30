@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ManualPage, ManualSnapshot } from "@/src/types/manual";
-import { buildPlan, courses, defaults, feedback, focusOptions, propose, replaceExercise, savedPlans, validPlan, type Plan } from "@/src/lib/guide/menu";
+import { buildPlan, courses, defaults, directFeedback, directTarget, directRecords, feedback, focusOptions, propose, replaceExercise, savedPlans, validPlan, type Plan } from "@/src/lib/guide/menu";
 import { BadInput, Unavailable, type Entry } from "@/src/lib/guide/records";
 
 function page(title: string, parentId?: string): ManualPage {
@@ -55,11 +55,47 @@ describe("月間案と振り返り", () => {
     expect(await propose(settings, [record("c", plan)], generate)).toBeNull();
   });
 
+  it("単独記録は実施日・コース・任意のクラス名で識別し、同じクラスの翌月だけに反映する", async () => {
+    const review = directFeedback({
+      course: "中級", group: " 水曜 ", date: "2026-08-31", status: "実施", level: "難しい",
+      notes: ["短く区切る", "板をまとめて準備", "声かけ"],
+    });
+    const row: Entry = {
+      id: "direct", parent: "", target: directTarget(review), body: JSON.stringify(review),
+      kind: "振り返り", state: "保存", created: "2026-09-01T00:00:00Z",
+    };
+    const direct = directRecords([row, { ...row, id: "hidden", state: "非表示" },
+      { ...row, id: "legacy", body: JSON.stringify({ round: 1 }) }]);
+    expect(direct).toEqual([review]);
+    expect(savedPlans([row])).toEqual([]);
+    const generate = vi.fn(async () => ({ change: "短く区切る", reason: "難しいと感じた練習がある" }));
+    expect(await propose(settings, [], generate, direct)).toMatchObject({ change: "短く区切る" });
+    expect(JSON.stringify(generate.mock.calls)).toContain("短い区間に分ける");
+    expect(JSON.stringify(generate.mock.calls)).not.toMatch(/2026|水曜|板をまとめて準備/);
+    for (const options of [{ ...settings, group: "" }, { ...settings, group: "土曜" },
+      { ...settings, course: "初級" as const }, { ...settings, month: "2026-10" }]) {
+      expect(await propose(options, [], generate, direct)).toBeNull();
+    }
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(directRecords([{ ...row, target: "中級/土曜/2026-08" }, { ...row, body: "{" }, row])).toEqual([review]);
+  });
+
+  it("クラス未指定やチャレンジを受け付け、存在しない日付と月間案の情報は拒否する", () => {
+    const fields = { course: "チャレンジ", status: "未実施", level: "簡単", date: "2024-02-29", notes: ["", "", ""] };
+    expect(directFeedback(fields).group).toBe("");
+    for (const value of [
+      { date: "2026-02-29" }, { date: "2026-04-31" }, { date: "2026-05-1" }, { date: "2099-12-31" },
+      { course: "別の級" }, { status: "不明" }, { level: "不明" }, { notes: [""] }, { group: "あ".repeat(41) },
+      { round: 1 }, { id: "plan" }, { scores: [] },
+    ]) expect(() => directFeedback({ ...fields, ...value })).toThrow(BadInput);
+  });
+
   it("版と対象回を照合し、共有しても記録自体は残す", () => {
     const row: Entry = { id: "v1", kind: "案", state: "保存", parent: "", target: "中級/水曜/2026-09", body: JSON.stringify(plan), created: snapshot.syncedAt };
-    const review = { round: 2, level: "難しい", status: "一部実施", scores: ["", "", "", "", "", ""], notes: ["短い区間に分けた", "声かけを工夫", ""] };
+    const review = { round: 2, status: "一部実施", level: "難しい", scores: ["", "", "", "", "", ""], notes: ["短い区間に分けた", "声かけを工夫", ""] };
     const saved = savedPlans([row, { ...row, id: "v2" }, { ...row, id: "feedback", kind: "振り返り", parent: "v1", body: JSON.stringify(review) }]);
     expect(saved[0].feedback).toEqual([review]);
+    expect(JSON.stringify(saved[0].feedback[0])).toBe(JSON.stringify(review));
     expect(saved[1].feedback).toEqual([]);
     expect(() => feedback({ ...review, round: 5 }, plan)).toThrow(BadInput);
   });

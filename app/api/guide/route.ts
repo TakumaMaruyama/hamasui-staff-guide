@@ -5,7 +5,7 @@ import { guideService } from "@/src/lib/guide/config";
 import { BadInput, cleanText, Expired, Unavailable } from "@/src/lib/guide/records";
 import { nonce, RateLimited, NotAttempted } from "@/src/lib/guide/service";
 import { ask, answerSearch } from "@/src/lib/guide/ai";
-import { buildPlan, eligibleIdeas, feedback, propose, replaceExercise, savedPlans, settings, validPlan, type Plan } from "@/src/lib/guide/menu";
+import { buildPlan, directFeedback, directRecords, eligibleIdeas, feedback, propose, replaceExercise, savedPlans, settings, validPlan, type Plan } from "@/src/lib/guide/menu";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,7 +49,8 @@ async function handle(input: Record<string, unknown>) {
         ids => getManualRepository().verifyPages(snapshot, ids)) };
     }
     case "plans": {
-      const records = await plans();
+      const rows = await service.store.list("class");
+      const records = savedPlans(rows);
       const withIdeas = records.some(({ plan }) => plan.rounds.flat().some(item => item.idea));
       const available = withIdeas ? await service.posts("") : [];
       for (const { plan } of records) {
@@ -60,7 +61,7 @@ async function handle(input: Record<string, unknown>) {
           }
         }
       }
-      return { plans: records };
+      return { plans: records, direct: directRecords(rows) };
     }
     case "draft": {
       const options = settings(input);
@@ -70,7 +71,8 @@ async function handle(input: Record<string, unknown>) {
       const draft = signed(buildPlan(options, snapshot, undefined, idea));
       if (!options.group) return { draft };
       try {
-        const proposal = await propose(options, await plans(), ask);
+        const rows = await service.store.list("class");
+        const proposal = await propose(options, savedPlans(rows), ask, directRecords(rows));
         return { draft, proposal, adjusted: proposal ? signed(buildPlan(options, snapshot, proposal, idea)) : undefined };
       } catch {
         return { draft, trendError: true };
@@ -94,6 +96,10 @@ async function handle(input: Record<string, unknown>) {
       const id = await service.saveClass(input.key, "案", plan.course + "/" + plan.group + "/" + plan.month, "", JSON.stringify(plan), input.retry === true);
       return { id };
     }
+    case "save-direct-reflection": {
+      const value = directFeedback(input);
+      return service.saveReflection(nonce(input.key), { value }, input.retry === true, input.retryPublication === true);
+    }
     case "save-reflection": {
       const id = cleanText(input.id, 64);
       let records;
@@ -106,7 +112,7 @@ async function handle(input: Record<string, unknown>) {
       const record = records.find(item => item.id === id);
       if (!record || input.course !== record.plan.course || input.group !== record.plan.group || input.month !== record.plan.month) throw new BadInput();
       const value = feedback(input, record.plan);
-      return service.saveReflection(nonce(input.key), id, record.plan, value, input.retry === true, input.retryPublication === true);
+      return service.saveReflection(nonce(input.key), { planId: id, plan: record.plan, value }, input.retry === true, input.retryPublication === true);
     }
     default:
       throw new BadInput();

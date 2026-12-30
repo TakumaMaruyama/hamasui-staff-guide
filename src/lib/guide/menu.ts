@@ -17,7 +17,15 @@ export const results = ["実施", "一部実施", "未実施"] as const;
 export type Settings = { course: Course; group: string; month: string; minutes: number; count: number; people: number; focus: string };
 export type Exercise = { name: string; category: string; href: string; minutes: number; note?: string; focus?: boolean; idea?: string };
 export type Plan = Settings & { rounds: Exercise[][]; reason?: string };
-export type Feedback = { round: number; status: string; level: string; scores: string[]; notes: string[] };
+type ReflectionFields = { status: string; level: string; notes: string[] };
+export type Feedback = ReflectionFields & { round: number; scores: string[] };
+export const reflectionCourses = [...courses, "チャレンジ"] as const;
+export type DirectFeedback = ReflectionFields & {
+  format: "direct-v1";
+  course: typeof reflectionCourses[number];
+  group: string;
+  date: string;
+};
 export const noteNames = ["気づいたこと", "うまくいった工夫", "次の担当者へのメモ"];
 export type SavedPlan = { id: string; plan: Plan; feedback: Feedback[] };
 export type Proposal = { reason: string; change: string };
@@ -126,23 +134,61 @@ export function validPlan(plan: Plan) {
   return plan;
 }
 
-export function feedback(input: Record<string, unknown>, plan: Plan): Feedback {
-  const round = integer(input.round, 1, plan.count);
+function reflectionFields(input: Record<string, unknown>): ReflectionFields {
   if (!results.includes(input.status as typeof results[number]) || !levels.includes(input.level as typeof levels[number])
-    || !Array.isArray(input.scores) || input.scores.length !== plan.rounds[round - 1].length
-    || input.scores.some(score => score !== "" && !levels.includes(score))
-    || !Array.isArray(input.notes) || input.notes.length !== 3) throw new BadInput();
+    || !Array.isArray(input.notes) || input.notes.length !== noteNames.length) throw new BadInput();
   return {
-    round, status: input.status as string, level: input.level as string, scores: input.scores,
+    status: input.status as string, level: input.level as string,
     notes: input.notes.map(note => cleanText(note, 600, true)),
   };
 }
 
-export function reflectionText(value: Feedback, plan: Plan) {
-  const scores = value.scores.flatMap((score, index) =>
-    score ? [plan.rounds[value.round - 1][index].name + " " + score] : []);
+export function directFeedback(input: Record<string, unknown>): DirectFeedback {
+  const date = cleanText(input.date, 10);
+  if (!reflectionCourses.includes(input.course as DirectFeedback["course"]) ||
+    !/^20\d\d-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+    new Date(date).toISOString().slice(0, 10) !== date ||
+    date > new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) ||
+    input.id !== undefined || input.round !== undefined || input.scores !== undefined) throw new BadInput();
+  return {
+    format: "direct-v1", course: input.course as DirectFeedback["course"], date,
+    group: cleanText(input.group ?? "", 40, true), ...reflectionFields(input),
+  };
+}
+
+export function directTarget(value: DirectFeedback) {
+  return value.course + "/" + value.group + "/" + value.date.slice(0, 7);
+}
+
+export function directRecords(rows: Entry[]) {
+  return rows.filter(row => row.kind === "振り返り" && !row.parent && row.state === "保存").flatMap(row => {
+    try {
+      const raw = JSON.parse(row.body);
+      if (raw?.format !== "direct-v1") return [];
+      const value = directFeedback(raw);
+      return directTarget(value) === row.target ? [value] : [];
+    } catch (error) {
+      if (error instanceof BadInput || error instanceof SyntaxError) return [];
+      throw error;
+    }
+  }).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function feedback(input: Record<string, unknown>, plan: Plan): Feedback {
+  const round = integer(input.round, 1, plan.count);
+  if (!Array.isArray(input.scores) || input.scores.length !== plan.rounds[round - 1].length
+    || input.scores.some(score => score !== "" && !levels.includes(score))) throw new BadInput();
+  const { status, level, notes } = reflectionFields(input);
+  return { round, status, level, scores: input.scores, notes };
+}
+
+export function reflectionText(value: Feedback | DirectFeedback, plan?: Plan) {
+  if ("round" in value && !plan) throw new BadInput();
+  const heading = "course" in value ? value.course : plan!.course + " ・ 第" + value.round + "回";
+  const scores = "scores" in value ? value.scores.flatMap((score, index) =>
+    score ? [plan!.rounds[value.round - 1][index].name + " " + score] : []) : [];
   const notes = value.notes.flatMap((note, index) => note ? ["\n【" + noteNames[index] + "】\n" + note] : []);
-  return [plan.course + " ・ 第" + value.round + "回", value.status + " ・ 全体の難易度 " + value.level, ...scores, ...notes].join("\n");
+  return [heading, value.status + " ・ 全体の難易度 " + value.level, ...scores, ...notes].join("\n");
 }
 
 export function savedPlans(rows: Entry[]): SavedPlan[] {
@@ -174,12 +220,17 @@ function themes(notes: string[]) {
   return notes.map(note => patterns.filter(([pattern]) => pattern.test(note)).map(([, theme]) => theme));
 }
 
-export async function propose(input: Settings, saved: SavedPlan[], generate: Ask): Promise<Proposal | null> {
+export async function propose(input: Settings, saved: SavedPlan[], generate: Ask, direct: DirectFeedback[] = []): Promise<Proposal | null> {
   if (!input.group) return null;
   const records = saved.filter(({ plan }) => plan.course === input.course && plan.group === input.group && plan.month === previous(input.month))
     .flatMap(({ feedback }) => feedback.map(({ level, status, scores, notes }) => ({
       level, status, scores, themes: themes(notes),
     })));
+  for (const item of direct) {
+    if (item.course === input.course && item.group === input.group && item.date.slice(0, 7) === previous(input.month)) {
+      records.push({ level: item.level, status: item.status, scores: [], themes: themes(item.notes) });
+    }
+  }
   if (!records.length) return null;
   const result = await generate("前月の傾向を集約し、変更点と理由だけを提案する。原文や個人情報は引用しない。形式は {change:'変更点',reason:'理由'}。", { course: input.course, records });
   const change = cleanText(result.change, 200);

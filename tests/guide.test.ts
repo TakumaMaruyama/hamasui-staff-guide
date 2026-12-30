@@ -5,7 +5,7 @@ import { GuideService, RateLimited, NotAttempted } from "@/src/lib/guide/service
 import { history, report, BadInput, Expired, Unavailable, type Destination, type Entry } from "@/src/lib/guide/records";
 import { answerSearch } from "@/src/lib/guide/ai";
 import { officialSearch, safeText, safePassage, consultation, emergencySearch } from "@/src/lib/guide/search";
-import type { Plan, Feedback } from "@/src/lib/guide/menu";
+import { directFeedback, directRecords, type Plan, type Feedback } from "@/src/lib/guide/menu";
 import type { ManualSnapshot } from "@/src/types/manual";
 
 export class MemoryStore implements GuideStore {
@@ -117,7 +117,29 @@ describe("振り返りの自動共有", () => {
   };
   const feedback: Feedback = { round: 1, status: "実施", level: "難しい", scores: ["", "簡単", "難しい", "", "", ""], notes: ["", "", ""] };
   const save = (service: GuideService, key: string, value = feedback, retry = false, retryPublication = false) =>
-    service.saveReflection(key, "plan-id", plan, value, retry, retryPublication);
+    service.saveReflection(key, { planId: "plan-id", plan, value }, retry, retryPublication);
+
+  it("直接入力は案を作らず全メモを匿名共有し、取消後も記録を見返せる", async () => {
+    const { service, store, restart } = setup();
+    const key = randomUUID();
+    const value = directFeedback({ course: "初級", group: "木曜 17時", date: "2026-08-22",
+      status: "一部実施", level: "難しい", notes: ["短く区切った", "水の中で見本を見せた", "声かけを続ける"] });
+    const [first] = await Promise.all([service.saveReflection(key, { value }, false, false),
+      service.saveReflection(key, { value }, false, false)]);
+    expect(store.rows.class).toHaveLength(1);
+    expect(store.rows.class[0]).toMatchObject({ kind: "振り返り", parent: "", target: "初級/木曜 17時/2026-08" });
+    expect(directRecords(store.rows.class)).toEqual([value]);
+    expect(await restart().saveReflection(key, { value }, true, false)).toEqual(first);
+    expect(store.rows.public).toHaveLength(1);
+    const posts = await service.posts("");
+    expect(posts[0].body).toContain("一部実施");
+    expect(posts[0].body).toContain("難しい");
+    for (const note of value.notes) expect(posts[0].body).toContain(note);
+    expect(posts[0].body).not.toMatch(/木曜|17時|2026|第\d回/);
+    await service.cancel({ ...first, key });
+    expect(await service.posts("")).toEqual([]);
+    expect(directRecords(store.rows.class)).toEqual([value]);
+  });
 
   it("メモなしでも評価を共有し、取消後もクラス記録を残して同じキーで復活させない", async () => {
     const { service, store, restart, tick } = setup();

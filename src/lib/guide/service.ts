@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { GuideStore } from "./notion";
-import { reflectionText, type Feedback, type Plan } from "./menu";
+import { directTarget, reflectionText, type DirectFeedback, type Feedback, type Plan } from "./menu";
 import { BadInput, cleanText, Expired, Unavailable, undoWindow, visible, type Destination, type Entry, type Post } from "./records";
 
 const noncePattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -112,14 +112,19 @@ export class GuideService {
     };
   }
 
-  async saveReflection(key: string, planId: string, plan: Plan, value: Feedback, retry: boolean, retryPublication: boolean) {
-    const target = plan.course + "/" + plan.group + "/" + plan.month;
-    await this.saveClass(key, "振り返り", target, planId, JSON.stringify(value), retry);
+  async saveReflection(key: string, record: { planId: string; plan: Plan; value: Feedback } | { value: DirectFeedback },
+    retry: boolean, retryPublication: boolean) {
+    const { value } = record;
+    const target = "plan" in record
+      ? record.plan.course + "/" + record.plan.group + "/" + record.plan.month
+      : directTarget(record.value);
+    const parent = "plan" in record ? record.planId : "";
+    await this.saveClass(key, "振り返り", target, parent, JSON.stringify(value), retry);
     const id = this.digest("post", "public", key);
     try {
       const row = await this.save("public", {
         id, kind: "投稿", state: "公開", parent: "", target: "reflection",
-        body: reflectionText(value, plan), created: "",
+        body: reflectionText(value, "plan" in record ? record.plan : undefined), created: "",
       }, retry && !retryPublication);
       return { published: true, ...this.receipt("public", row, key) };
     } catch (error) {

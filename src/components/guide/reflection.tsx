@@ -2,11 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { levels, results, noteNames, type SavedPlan, type Feedback } from "@/src/lib/guide/menu";
+import { levels, results, noteNames, reflectionCourses, type SavedPlan, type Feedback, type DirectFeedback } from "@/src/lib/guide/menu";
 import { send, errorText, RateLimited } from "./client";
 import type { Receipt } from "./composer";
 type Saved = { published: false; retryPublication: boolean } | ({ published: true } & Receipt);
+type ReviewValue = Feedback | DirectFeedback;
 export function Reflection({ initial, round }: { initial: string; round: number }) {
+  const [direct, setDirect] = useState(!initial);
+  const [history, setHistory] = useState<DirectFeedback[]>([]);
+  const [formId, setFormId] = useState(0);
   const [plans, setPlans] = useState<SavedPlan[]>();
   const [id, setId] = useState(initial);
   const [selected, setSelected] = useState(round);
@@ -14,8 +18,11 @@ export function Reflection({ initial, round }: { initial: string; round: number 
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    send<{ plans: SavedPlan[] }>("plans").then(result => {
-      if (active) setPlans(result.plans);
+    send<{ plans: SavedPlan[]; direct: DirectFeedback[] }>("plans").then(result => {
+      if (active) {
+        setPlans(result.plans);
+        setHistory(result.direct);
+      }
     }).catch(error => { if (active) setError(errorText(error)); });
     return () => { active = false; };
   }, []);
@@ -23,9 +30,16 @@ export function Reflection({ initial, round }: { initial: string; round: number 
   const exercises = record?.plan.rounds[selected - 1];
   return <section className="guide-panel">
     {error && <p role="alert">{error}</p>}
-    {!plans && !error && <p>クラスの記録を確認中…</p>}
-    {plans && !plans.length && <p>保存済みの月間案がありません。<Link href="/monthly">月間メニューを作る</Link></p>}
-    {!!plans?.length && <>
+    {(!!plans?.length || !direct) && <div className="guide-actions reflection-mode">
+      <button type="button" disabled={locked} aria-pressed={direct} onClick={() => setDirect(true)}>メニューなしで振り返る</button>
+      {!!plans?.length && <button type="button" disabled={locked} aria-pressed={!direct} onClick={() => setDirect(false)}>月間メニューから選ぶ</button>}
+    </div>}
+    {direct && <Review key={formId} onLock={setLocked} onSaved={value => {
+      if ("date" in value) setHistory(items => [value, ...items]);
+    }} onNext={() => setFormId(value => value + 1)} />}
+    {!direct && !plans && !error && <p>クラスの記録を確認中…</p>}
+    {!direct && plans && !plans.length && <p>保存済みの月間案がありません。<button type="button" onClick={() => setDirect(true)}>メニューなしで振り返る</button></p>}
+    {!direct && !!plans?.length && <>
       <label>クラスと対象月<select disabled={locked} value={record?.id ?? ""} onChange={event => { setId(event.target.value); setSelected(0); }}>
         <option value="">選択してください</option>
         {plans.map(({ id, plan }, index) => <option key={id} value={id}>
@@ -38,7 +52,7 @@ export function Reflection({ initial, round }: { initial: string; round: number 
       </select></label>}
       {initial && !exercises && <p>クラスと実施回を選び直してください。</p>}
       {record && exercises && <Review key={id + "-" + selected} record={record} round={selected} onLock={setLocked} onSaved={value => {
-        setPlans(plans?.map(item => item.id === record.id ? { ...item, feedback: [...item.feedback, value] } : item));
+        if ("round" in value) setPlans(plans?.map(item => item.id === record.id ? { ...item, feedback: [...item.feedback, value] } : item));
       }} />}
       {record && <details className="guide-history">
         <summary>この版の振り返り {record.feedback.length}件</summary>
@@ -49,14 +63,24 @@ export function Reflection({ initial, round }: { initial: string; round: number 
         </article>)}
       </details>}
     </>}
+    {direct && history.length > 0 && <details className="guide-history">
+      <summary>メニューなしの振り返り {history.length}件</summary>
+      {history.map((item, i) => <article key={i} className="guide-item">
+        <strong>{item.date} ・ {item.course} {item.group}</strong>
+        <p>{item.status} ・ {item.level}</p>
+        {item.notes.map((note, index) => note && <p key={index}>{noteNames[index]} {note}</p>)}
+      </article>)}
+    </details>}
   </section>;
 }
 
-function Review({ record, round, onSaved, onLock }: {
-  record: SavedPlan; round: number; onSaved: (value: Feedback) => void; onLock: (locked: boolean) => void;
+function Review({ record, round, onSaved, onLock, onNext }: {
+  record?: SavedPlan; round?: number; onSaved: (value: ReviewValue) => void;
+  onLock: (locked: boolean) => void; onNext?: () => void;
 }) {
-  const { plan } = record;
-  const [saved, setSaved] = useState<Feedback>();
+  const plan = record?.plan;
+  const [today] = useState(() => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10));
+  const [saved, setSaved] = useState<ReviewValue>();
   const [receipt, setReceipt] = useState<Saved>();
   const [cancelled, setCancelled] = useState(false);
   const [remaining, setRemaining] = useState(0);
@@ -77,7 +101,7 @@ function Review({ record, round, onSaved, onLock }: {
     return () => clearInterval(timer);
   }, [receipt, cancelled]);
 
-  async function save(value: Feedback) {
+  async function save(value: ReviewValue) {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
@@ -87,8 +111,9 @@ function Review({ record, round, onSaved, onLock }: {
     try {
       setNotAttempted(false);
       key.current ||= crypto.randomUUID();
-      const result = await send<Saved>("save-reflection", {
-        ...value, id: record.id, course: plan.course, month: plan.month, group: plan.group,
+      const result = await send<Saved>(record ? "save-reflection" : "save-direct-reflection", {
+        ...value,
+        ...(record ? { id: record.id, course: record.plan.course, month: record.plan.month, group: record.plan.group } : {}),
         key: key.current, retry, retryPublication: receipt?.published === false && receipt.retryPublication,
       });
       if (!saved) {
@@ -131,6 +156,7 @@ function Review({ record, round, onSaved, onLock }: {
         共有を取り消す（残り{remaining}秒）
       </button>}
       <Link href="/#latest">新着を見る</Link>
+      {onNext && receipt.published && <button type="button" disabled={busy} onClick={onNext}>続けて記録する</button>}
     </div>
     {error && <p role="alert">{error}</p>}
   </div>;
@@ -138,15 +164,27 @@ function Review({ record, round, onSaved, onLock }: {
   return <form onChange={() => { key.current = ""; setError(""); onLock(false); }} onSubmit={event => {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    void save({
-      round, status: String(fields.get("status")), level: String(fields.get("level")),
-      scores: fields.getAll("score").map(String), notes: fields.getAll("note").map(String),
+    const common = {
+      status: String(fields.get("status")), level: String(fields.get("level")), notes: fields.getAll("note").map(String),
+    };
+    void save(record && round ? { ...common, round, scores: fields.getAll("score").map(String) } : {
+      ...common, format: "direct-v1", course: String(fields.get("course")) as DirectFeedback["course"],
+      date: String(fields.get("date")), group: String(fields.get("group")).trim(),
     });
   }}>
-    <h2>{plan.course} ・ {plan.group} ・ {plan.month} ・ 第{round}回</h2>
+    {plan && <h2>{plan.course} ・ {plan.group} ・ {plan.month} ・ 第{round}回</h2>}
     <p className="guide-notice">評価とすべてのメモを匿名でスタッフ全員に共有します。氏名や個人を特定できる情報は書かないでください。</p>
     <fieldset disabled={busy}>
-      <legend>実施結果</legend>
+      {!plan && <>
+        <div className="guide-fields">
+          <label>コース<select name="course" required>
+            {reflectionCourses.map(course => <option key={course}>{course}</option>)}
+          </select></label>
+          <label>実施日<input type="date" name="date" required defaultValue={today} max={today} min="2000-01-01" /></label>
+          <label>クラス名（任意）<input name="group" placeholder="例：水曜 16時" maxLength={40} /></label>
+        </div>
+        <small>初級〜上級は、クラス名を入れると同じクラスの翌月案に活用できます。</small>
+      </>}
       <div className="guide-fields">
         <label>実施状況<select name="status" required><option value="">選択してください</option>
           {results.map(result => <option key={result}>{result}</option>)}
@@ -155,8 +193,8 @@ function Review({ record, round, onSaved, onLock }: {
           {levels.map(level => <option key={level}>{level}</option>)}
         </select></label>
       </div>
-      <h3>練習ごとの評価</h3>
-      {plan.rounds[round - 1].map((item, index) => <label key={index} className="guide-score">
+      {plan && round && <h3>練習ごとの評価</h3>}
+      {plan && round && plan.rounds[round - 1].map((item, index) => <label key={index} className="guide-score">
         {item.name} ・ {item.minutes}分
         <select name="score"><option value="">未評価</option>
           {levels.map(level => <option key={level}>{level}</option>)}
