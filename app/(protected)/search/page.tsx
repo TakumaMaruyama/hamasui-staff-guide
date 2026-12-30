@@ -32,11 +32,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   return (
     <div className="page-container standard-page search-page">
       {source === "stale" ? <StaleWarning syncedAt={snapshot.syncedAt} /> : null}
-      <SearchScrollRestoration />
+      <SearchScrollRestoration query={query} />
       <header className="standard-page__header">
-        <p className="eyebrow">キーワード検索</p>
         <h1>マニュアルを探す</h1>
-        <p>ページ名、見出し、本文、画像キャプションから部分一致で探します。</p>
       </header>
       <SearchForm defaultValue={query} />
 
@@ -48,7 +46,6 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         <section className="search-results" aria-labelledby="results-title">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">「{query}」の検索結果</p>
               <h2 id="results-title">公式マニュアル {results.length}件</h2>
             </div>
           </div>
@@ -68,15 +65,6 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                         part.highlighted ? <mark key={index}>{part.text}</mark> : part.text,
                       )}
                     </p>
-                    <small>
-                      {result.matchedIn === "title"
-                        ? "タイトルに一致"
-                        : result.matchedIn === "heading"
-                          ? "見出しに一致"
-                          : result.matchedIn === "multiple"
-                            ? "複数箇所に一致"
-                            : "本文に一致"}
-                    </small>
                   </SearchResultLink>
                 </li>
               ))}

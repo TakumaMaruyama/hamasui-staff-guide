@@ -66,9 +66,9 @@ async function HomeContent() {
         <div className="home-workspace">
           <div className="home-instruction">
             <nav className="home-tools" aria-label="レッスンと安全">
-              <Link href="/reflection"><span className="guide-icon guide-icon--memo" aria-hidden="true" />振り返り</Link>
-              <Link href="/monthly"><span className="guide-icon guide-icon--calendar" aria-hidden="true" />メニュー作成</Link>
-              <Link href="/emergency"><span className="guide-icon guide-icon--safety" aria-hidden="true" /><span>安全・<wbr />緊急対応</span></Link>
+              <Link href="/reflection">振り返り</Link>
+              <Link href="/monthly">メニュー例作成</Link>
+              <Link href="/emergency"><span>安全・<wbr />緊急対応</span></Link>
             </nav>
             <section className="home-coaching-panel" aria-labelledby="home-coaching-title">
               <div className="section-heading">

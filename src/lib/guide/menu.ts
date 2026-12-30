@@ -3,6 +3,7 @@ import { coachingCourses } from "@/src/lib/manuals/field-navigation";
 import { BadInput, cleanText, Unavailable, undoWindow, validMonth, type Entry, type Post } from "./records";
 import { safePassage, safeText, searchTerms } from "./search";
 import type { Ask } from "./ai";
+import { dateLabel, schedule, todayJst, validDate } from "./dates";
 
 export const courses = ["初級", "中級", "上級"] as const;
 export type Course = typeof courses[number];
@@ -16,9 +17,9 @@ export const levels = ["簡単", "ちょうどよい", "難しい"] as const;
 export const results = ["実施", "一部実施", "未実施"] as const;
 export type Settings = { course: Course; group: string; month: string; date?: string; minutes: number; count: number; people: number; focus: string };
 export type Exercise = { name: string; category: string; href: string; minutes: number; note?: string; focus?: boolean; idea?: string };
-export type Plan = Settings & { rounds: Exercise[][]; reason?: string };
+export type Plan = Settings & { rounds: Exercise[][]; dates?: string[]; reason?: string };
 type ReflectionFields = { status?: string; level: string; notes: string[] };
-export type Feedback = ReflectionFields & { round: number; scores: string[] };
+export type Feedback = ReflectionFields & { round: number; scores: string[]; date?: string };
 export const reflectionCourses = [...courses, "チャレンジ"] as const;
 export type DirectFeedback = ReflectionFields & {
   format: "direct-v1";
@@ -38,28 +39,22 @@ function integer(value: unknown, min: number, max: number) {
   return value;
 }
 
-export function todayJst() {
-  return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-}
-
-function validDate(value: unknown) {
-  const date = cleanText(value, 10);
-  if (!/^20\d\d-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date))
-    || new Date(date).toISOString().slice(0, 10) !== date) throw new BadInput();
-  return date;
+export function roundDate(plan: Plan, index: number) {
+  return plan.dates?.[index] ?? (plan.count === 1 ? plan.date : undefined);
 }
 
 export function planLabel(plan: Settings) {
-  const [year, month, day] = (plan.date ?? plan.month).split("-");
-  const period = year + "年" + Number(month) + "月" + (day ? Number(day) + "日" : "");
+  const [year, month] = plan.month.split("-");
+  const period = plan.date ? (plan.count === 4 ? "初回 " : "") + dateLabel(plan.date) : year + "年" + Number(month) + "月";
   return [period, plan.count + "回分", plan.course, plan.group].filter(Boolean).join(" ・ ");
 }
 
 export function settings(input: Record<string, unknown>): Settings {
   if (!courses.includes(input.course as Course) || !validMonth(input.month)) throw new BadInput();
   const course = input.course as Course;
-  const date = input.date === undefined ? undefined : validDate(input.date);
-  if (date && (input.count !== 1 || date.slice(0, 7) !== input.month)) throw new BadInput();
+  const date = input.date;
+  if (date !== undefined && (!validDate(date) || date.slice(0, 7) !== input.month
+    || (input.count !== 1 && input.count !== 4))) throw new BadInput();
   return {
     ...(date ? { date } : {}),
     course, month: input.month, group: cleanText(input.group ?? "", 40, true),
@@ -134,11 +129,17 @@ export function buildPlan(input: Settings, snapshot: ManualSnapshot, proposal?: 
     if (!exercise) throw new Unavailable("このアイデアに合う練習が見つかりません。重点を変更してください。");
     exercise.idea = idea.id;
   }
-  return { ...input, rounds, ...(proposal ? { reason: proposal.reason } : {}) };
+  const dates = input.date ? schedule(input.date, input.count, input.group).dates : undefined;
+  return { ...input, ...(dates ? { dates } : {}), rounds, ...(proposal ? { reason: proposal.reason } : {}) };
 }
 
 export function validPlan(plan: Plan) {
   const input = settings(plan);
+  if (plan.dates !== undefined) {
+    if (!input.date || !Array.isArray(plan.dates)) throw new BadInput();
+    const expected = schedule(input.date, input.count, input.group);
+    if (expected.error || plan.dates.length !== input.count || expected.dates.some((date, i) => date !== plan.dates?.[i])) throw new BadInput();
+  } else if (input.date && input.count !== 1) throw new BadInput();
   if (!Array.isArray(plan.rounds) || plan.rounds.length !== input.count) throw new BadInput();
   for (const row of plan.rounds) {
     if (!Array.isArray(row) || row.length !== 6 || row.reduce((sum, item) => sum + integer(item.minutes, 1, 180), 0) !== input.minutes
@@ -156,7 +157,7 @@ export function validPlan(plan: Plan) {
 
 function reflectionFields(input: Record<string, unknown>): ReflectionFields {
   if ((input.status !== undefined && !results.includes(input.status as typeof results[number])) || !levels.includes(input.level as typeof levels[number])
-    || !Array.isArray(input.notes) || input.notes.length !== noteNames.length) throw new BadInput();
+    || !Array.isArray(input.notes) || ![2, noteNames.length].includes(input.notes.length)) throw new BadInput();
   return {
     ...(input.status !== undefined ? { status: input.status as string } : {}), level: input.level as string,
     notes: input.notes.map(note => cleanText(note, 600, true)),
@@ -164,8 +165,8 @@ function reflectionFields(input: Record<string, unknown>): ReflectionFields {
 }
 
 export function directFeedback(input: Record<string, unknown>): DirectFeedback {
-  const date = validDate(input.date);
-  if (!reflectionCourses.includes(input.course as DirectFeedback["course"]) || date > todayJst() ||
+  const date = input.date;
+  if (!validDate(date) || !reflectionCourses.includes(input.course as DirectFeedback["course"]) || date > todayJst() ||
     input.id !== undefined || input.round !== undefined || input.scores !== undefined) throw new BadInput();
   return {
     format: "direct-v1", course: input.course as DirectFeedback["course"], date,
@@ -196,7 +197,9 @@ export function feedback(input: Record<string, unknown>, plan: Plan): Feedback {
   if (!Array.isArray(input.scores) || input.scores.length !== plan.rounds[round - 1].length
     || input.scores.some(score => score !== "" && !levels.includes(score))) throw new BadInput();
   const fields = reflectionFields(input);
-  return { round, ...(fields.status ? { status: fields.status } : {}), level: fields.level, scores: input.scores, notes: fields.notes };
+  const date = input.date;
+  if (date !== undefined && (!validDate(date) || date > todayJst())) throw new BadInput();
+  return { round, ...(date ? { date } : {}), ...(fields.status ? { status: fields.status } : {}), level: fields.level, scores: input.scores, notes: fields.notes };
 }
 
 export function reflectionText(value: Feedback | DirectFeedback, plan?: Plan) {
@@ -239,12 +242,13 @@ function themes(notes: string[]) {
 
 export async function propose(input: Settings, saved: SavedPlan[], generate: Ask, direct: DirectFeedback[] = []): Promise<Proposal | null> {
   if (!input.group) return null;
-  const records = saved.filter(({ plan }) => plan.course === input.course && plan.group === input.group && plan.month === previous(input.month))
-    .flatMap(({ feedback }) => feedback.map(({ level, status, scores, notes }) => ({
-      level, status, scores, themes: themes(notes),
-    })));
+  const month = previous(input.month);
+  const records = saved.filter(({ plan }) => plan.course === input.course && plan.group === input.group)
+    .flatMap(({ plan, feedback }) => feedback
+      .filter(item => (item.date?.slice(0, 7) ?? plan.month) === month)
+      .map(({ level, status, scores, notes }) => ({ level, status, scores, themes: themes(notes) })));
   for (const item of direct) {
-    if (item.course === input.course && item.group === input.group && item.date.slice(0, 7) === previous(input.month)) {
+    if (item.course === input.course && item.group === input.group && item.date.slice(0, 7) === month) {
       records.push({ level: item.level, status: item.status, scores: [], themes: themes(item.notes) });
     }
   }

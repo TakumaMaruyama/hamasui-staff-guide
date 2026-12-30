@@ -1,3 +1,4 @@
+import { checkActualDate, schedule } from "@/src/lib/guide/dates";
 import { sameOrigin } from "@/src/lib/security/origin";
 import { loadManualSnapshot } from "@/src/lib/manuals/server";
 import { getManualRepository } from "@/src/lib/notion";
@@ -30,7 +31,9 @@ async function handle(input: Record<string, unknown>) {
   const signed = (plan: Plan) => ({ plan, signature: service.signPlan(plan) });
   const approved = () => {
     if (!input.plan || input.signature !== service.signPlan(input.plan)) throw new BadInput();
-    return validPlan(input.plan as Plan);
+    const plan = validPlan(input.plan as Plan);
+    if (!plan.dates) throw new BadInput();
+    return plan;
   };
   switch (input.action) {
     case "posts":
@@ -65,7 +68,7 @@ async function handle(input: Record<string, unknown>) {
     }
     case "draft": {
       const options = settings(input);
-      if (options.count !== 4 && !options.date) throw new BadInput();
+      if (!options.date || schedule(options.date, options.count, options.group).error) throw new BadInput();
       const snapshot = await manual();
       const idea = input.idea ? eligibleIdeas(await service.posts(""), Date.now()).find(item => item.id === input.idea) : undefined;
       if (input.idea && !idea) throw new Unavailable("この練習例は利用できません。公開後60秒以上経った例をお選びください。");
@@ -99,6 +102,8 @@ async function handle(input: Record<string, unknown>) {
     }
     case "save-direct-reflection": {
       const value = directFeedback(input);
+      checkActualDate(value.date);
+      if (value.notes.length !== 2 || value.status !== undefined) throw new BadInput();
       return service.saveReflection(nonce(input.key), { value }, input.retry === true, input.retryPublication === true);
     }
     case "save-reflection": {
@@ -113,6 +118,8 @@ async function handle(input: Record<string, unknown>) {
       const record = records.find(item => item.id === id);
       if (!record || input.course !== record.plan.course || input.group !== record.plan.group || input.month !== record.plan.month) throw new BadInput();
       const value = feedback(input, record.plan);
+      checkActualDate(value.date);
+      if (value.notes.length !== 2 || value.status !== undefined) throw new BadInput();
       return service.saveReflection(nonce(input.key), { planId: id, plan: record.plan, value }, input.retry === true, input.retryPublication === true);
     }
     default:

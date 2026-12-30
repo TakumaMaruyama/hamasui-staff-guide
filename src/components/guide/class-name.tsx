@@ -1,9 +1,6 @@
 import { useState } from "react";
 
-const classes = [
-  "月曜18時", "火曜15時", "火曜18時", "水曜15時", "水曜18時",
-  "金曜18時", "土曜15時", "土曜17時", "日曜17時",
-];
+import { classNames } from "@/src/lib/guide/dates";
 
 export function ClassName({ onChange }: { onChange?: (name: string) => void }) {
   const [selected, setSelected] = useState("");
@@ -15,7 +12,7 @@ export function ClassName({ onChange }: { onChange?: (name: string) => void }) {
         onChange?.(event.target.value === "その他" ? custom : event.target.value);
       }}>
         <option value="">指定なし</option>
-        {classes.map(name => <option key={name}>{name}</option>)}
+        {classNames.map(name => <option key={name}>{name}</option>)}
         <option value="その他">その他（自由記述）</option>
       </select>
     </label>

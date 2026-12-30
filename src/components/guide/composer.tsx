@@ -59,7 +59,7 @@ export function Composer({ target = "", parent, articleTitle, onChange }: {
     }
   }
   if (receipt) return <div className="guide-success" role="status">
-    <strong>{isPrivate ? "匿名で管理者だけに送りました。" : "匿名で新着に投稿しました。"}</strong>
+    <strong>{isPrivate ? "匿名で管理者だけに送りました。" : parent ? "試した結果を匿名で報告しました。" : "匿名で新着に投稿しました。"}</strong>
     {remaining > 0 && <button type="button" disabled={busy} onClick={() => submit(true)}>取り消す（残り{remaining}秒）</button>}
     {error && <p>{error}</p>}
     {!remaining && <button type="button" onClick={() => {
@@ -68,7 +68,7 @@ export function Composer({ target = "", parent, articleTitle, onChange }: {
   </div>;
   return <div className="guide-compose">
     <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setError(""); }}>
-      {parent ? "試した結果を返信" : "アイデア・要望を送る"}
+      {parent ? "試した結果を報告" : "アイデア・要望を送る"}
     </button>
     {open && <form onSubmit={event => { event.preventDefault(); void submit(false); }}>
       <fieldset disabled={busy} className="guide-options">

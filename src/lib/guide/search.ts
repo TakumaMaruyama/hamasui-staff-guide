@@ -106,7 +106,7 @@ export function evidence(snapshot: ManualSnapshot, posts: Post[], query: string,
   const practice = staffSearch(posts, query).filter(row => now - Date.parse(row.created) >= undoWindow &&
     safePassage(row.body) && (!row.parent || posts.some(root => root.id === row.parent && now - Date.parse(root.created) >= undoWindow)))
     .slice(0, 4).map(row => ({
-      id: row.id, label: row.kind, excerpt: excerpt(row.body, query), official: false,
+      id: row.id, label: row.kind === "返信" ? "試した結果" : row.kind, excerpt: excerpt(row.body, query), official: false,
       href: "/ideas?topic=" + encodeURIComponent(row.parent || row.id) + "#" + row.id,
     }));
   return [...official, ...practice];

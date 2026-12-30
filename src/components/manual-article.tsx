@@ -8,7 +8,7 @@ import {
   ManualRecentTracker,
 } from "./manual-preferences";
 import { ManualBlocks } from "./manual-blocks";
-import { ManualAnchorBehavior } from "./manual-anchor-behavior";
+import { ManualAnchorBehavior, SearchReturn } from "./manual-anchor-behavior";
 import type { InternalManualLinks } from "@/src/lib/manuals/notion-page-links";
 import { RoutineChecklist } from "./routine-checklist";
 import { SyncButton } from "./sync-button";
@@ -29,6 +29,7 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
   return (
     <div className={`manual-page manual-page--${tone}`}>
       <ManualAnchorBehavior />
+      <SearchReturn />
       <ManualRecentTracker page={pageSummary} />
       <nav className="breadcrumbs" aria-label="パンくずリスト">
         <ol>
@@ -104,6 +105,7 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
         </nav>
       ) : null}
 
+      <SearchReturn />
       <div className="guide-panel"><Composer target={page.slug} articleTitle={page.title} /></div>
       <div className="manual-footer-actions">
         <SyncButton />

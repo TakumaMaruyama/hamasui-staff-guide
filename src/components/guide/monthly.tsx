@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { choices, courses, defaults, focusOptions, planLabel, todayJst, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
+import { choices, courses, defaults, focusOptions, planLabel, roundDate, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
+import { dateLabel, nextOpenDay, schedule, todayJst, classNames } from "@/src/lib/guide/dates";
+import { DateFields } from "./date-fields";
 import { ClassName } from "./class-name";
 import { send, errorText, RateLimited } from "./client";
 import { Composer } from "./composer";
@@ -13,11 +15,11 @@ type Change = { round: number; index: number; condition: string; candidate?: Dra
 
 export function Monthly({ course, idea }: { course: Course; idea?: string }) {
   const [records, setRecords] = useState<SavedPlan[]>([]);
-  const [date, setDate] = useState(todayJst);
-  const [month, setMonth] = useState(() => date.slice(0, 7));
+  const [date, setDate] = useState(() => nextOpenDay(todayJst()));
+  const [dateEdited, setDateEdited] = useState(false);
   const [peopleEdited, setPeopleEdited] = useState(false);
   const [options, setOptions] = useState<Settings>({
-    course, ...defaults(course), group: "", focus: "", month,
+    course, ...defaults(course), group: "", focus: "", month: date.slice(0, 7), date,
   });
   const [focus, setFocus] = useState("");
   const [customFocus, setCustomFocus] = useState("");
@@ -80,10 +82,11 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
   }
 
   const plan = current?.plan;
+  const calendar = schedule(date, options.count, options.group.trim());
   return <>
     <section className="guide-panel">
       {!!records.length && <details className="guide-history">
-        <summary>保存したメニューを開く</summary>
+        <summary>保存したメニュー例を開く</summary>
         {records.map(({ id, plan }, index) => <button type="button" key={id} disabled={busy} onClick={() => {
           const draft = { plan, signature: "" };
           select(draft);
@@ -94,6 +97,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
       {idea && <p><Link href={"/ideas?topic=" + encodeURIComponent(idea)}>選んだアイデアを確認</Link> ・ 公式の練習に合う場合に案へ取り入れます。</p>}
       <form onSubmit={event => {
         event.preventDefault();
+        if (calendar.error) return;
         void run(async () => {
           const answer = await send<DraftResult>("draft", { ...options, idea });
           setDrafts(answer);
@@ -105,9 +109,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           <fieldset className="guide-options">
             <legend>作成する回数</legend>
             {[4, 1].map(count => <label key={count}>
-              <input type="radio" name="count" checked={options.count === count} onChange={() => edit({
-                count, date: count === 1 ? date : undefined, month: count === 1 ? date.slice(0, 7) : month,
-              })} />
+              <input type="radio" name="count" checked={options.count === count} onChange={() => edit({ count })} />
               {count}回分
             </label>)}
           </fieldset>
@@ -117,16 +119,23 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
               setFocus("");
               edit({ course, people: peopleEdited ? options.people : defaults(course).people, focus: "" });
             }}>{courses.map(course => <option key={course}>{course}</option>)}</select></label>
-            <ClassName onChange={group => edit({ group })} />
-            {options.count === 1 ?
-              <label>日付<input type="date" required min="2000-01-01" max="2099-12-31" value={date} onChange={event => {
-                setDate(event.target.value);
-                edit({ date: event.target.value, month: event.target.value.slice(0, 7) });
-              }} /></label> :
-              <label>対象月<input type="month" required min="2000-01" max="2099-12" value={month} onChange={event => {
-                setMonth(event.target.value);
-                edit({ month: event.target.value });
-              }} /></label>}
+            <ClassName onChange={group => {
+              const next = !dateEdited && classNames.includes(group) ? nextOpenDay(todayJst(), group) : date;
+              setDate(next);
+              edit({ group, date: next, month: next.slice(0, 7) });
+            }} />
+          </div>
+          <DateFields label={options.count === 1 ? "日付" : "初回の日付"} date={date} error={calendar.error} onChange={value => {
+            setDateEdited(true);
+            setDate(value);
+            edit({ date: value, month: value.slice(0, 7) });
+          }} />
+          {options.count === 4 && !calendar.error && <div className="guide-schedule">
+            <h3>4回分の日程</h3>
+            <ol>{calendar.dates.map((value, i) => <li key={value}>第{i + 1}回 <strong>{dateLabel(value)}</strong></li>)}</ol>
+            {calendar.skipped.map(({ date, reason }) => <p key={date}>{dateLabel(date)}は{reason}のためお休みです。</p>)}
+          </div>}
+          <div className="guide-fields">
             <label>人数<input type="number" required min={1} max={100} value={options.people || ""} onChange={event => {
               setPeopleEdited(true);
               edit({ people: Number(event.target.value) });
@@ -148,7 +157,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           </div>
         </fieldset>
         <small>クラス名を選ぶと、前月の振り返りを活用できます。保存にはクラス名が必要です。</small>
-        <button className="guide-primary" disabled={busy}>{busy ? "確認中…" : "メニューを作る"}</button>
+        <button className="guide-primary" disabled={busy || !!calendar.error}>{busy ? "確認中…" : "メニュー例を作る"}</button>
         {error && !current && <p role="alert">{error}</p>}
       </form>
       <Composer target="monthly" />
@@ -163,13 +172,15 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
         <p>{drafts.proposal.change}</p>
         <div className="guide-actions">
           <button type="button" disabled={busy} onClick={() => select(drafts.adjusted!)}>反映する</button>
-          <button type="button" disabled={busy} onClick={() => select(drafts.draft)}>通常案を作る</button>
+          <button type="button" disabled={busy} onClick={() => select(drafts.draft)}>通常案に戻す</button>
         </div>
       </aside>}
       <p>{plan.reason ? "前月の提案を反映中" : "通常案"} ・ 重点 {plan.focus || plan.rounds[0][3].name}</p>
       {plan.rounds.map((row, i) => <section className="guide-round" key={i}>
         <div className="section-heading">
-          <h3>{plan.count === 1 ? "練習内容" : "第" + (i + 1) + "回"} ・ {plan.minutes}分</h3>
+          <h3>{plan.count === 1 ? "練習内容" : "第" + (i + 1) + "回"}
+            {plan.count > 1 && roundDate(plan, i) && " ・ " + dateLabel(roundDate(plan, i)!)} ・ {plan.minutes}分
+          </h3>
           {saved ? <Link href={"/reflection?plan=" + saved + (plan.count === 1 ? "" : "&round=" + (i + 1))}>{plan.count === 1 ? "振り返る" : "この回を振り返る"}</Link> :
             <small>保存後に振り返れます</small>}
         </div>
@@ -208,7 +219,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
       </section>)}
       {!plan.group && <p>クラス名を入力し、案を作り直すと保存できます。</p>}
       {saved ? <div className="guide-success" role="status" ref={savedRef} tabIndex={-1}>
-        <strong>{current.signature ? "メニューを保存しました。" : "保存済みのメニューです。"}</strong>
+        <strong>{current.signature ? "メニュー例を保存しました。" : "保存済みのメニュー例です。"}</strong>
         {plan.count === 1 && <Link href={"/reflection?plan=" + saved}>振り返りを入力する</Link>}
       </div> :
         <button className="guide-primary" disabled={!plan.group || busy} type="button" onClick={() => run(async () => {
@@ -217,7 +228,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           const { id } = await send<{ id: string }>("save", { ...current, key: key.current, retry });
           setSaved(id);
           setRecords(items => [{ id, plan, feedback: [] }, ...items.filter(item => item.id !== id)]);
-        })}>メニューを保存</button>}
+        })}>メニュー例を保存</button>}
       {error && !change && <p role="alert">{error}</p>}
     </section>}
   </>;

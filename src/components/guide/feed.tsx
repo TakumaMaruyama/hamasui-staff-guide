@@ -6,10 +6,11 @@ import { history, monthOf, type Post } from "@/src/lib/guide/records";
 import { staffSearch } from "@/src/lib/guide/search";
 import { browserKey, errorText, send } from "./client";
 import { Composer } from "./composer";
+import { SearchResultLink } from "../search-result-link";
 
 export function LessonLinks() {
   return <nav className="guide-links" aria-label="レッスン">
-    <Link href="/monthly">メニュー作成</Link>
+    <Link href="/monthly">メニュー例作成</Link>
     <Link href="/reflection">振り返り</Link>
   </nav>;
 }
@@ -22,19 +23,22 @@ function Item({ item, posts, refresh, ideas }: { item: Post; posts: Post[]; refr
   const count = posts.filter(row => row.parent === item.id).length;
   const root = item.parent ? posts.find(row => row.id === item.parent) : undefined;
   const topic = "/ideas?topic=" + encodeURIComponent(item.parent || item.id);
+  const article = "/manual/" + encodeURIComponent(item.target);
   const when = new Date(item.created).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
   return <article id={item.id} className="guide-item">
     <div className="guide-meta">
-      <strong>{item.kind === "返信" ? "返信" : category(item)}</strong>
+      <strong>{item.kind === "返信" ? "試した結果" : category(item)}</strong>
       {item.target !== "reflection" && <time dateTime={item.created}>{when}</time>}
-      {item.target && item.target !== "ideas" && item.target !== "reflection" && <Link href={item.target === "monthly" ? "/monthly" : "/manual/" + encodeURIComponent(item.target)}>対象ページ</Link>}
+      {item.kind !== "改訂" && item.target && item.target !== "ideas" && item.target !== "reflection" &&
+        <SearchResultLink href={item.target === "monthly" ? "/monthly" : article}>対象ページ</SearchResultLink>}
     </div>
     {root && <Link href={topic} className="guide-parent">元の投稿を見る</Link>}
     <p className={long && !expanded ? "guide-preview" : undefined}>{item.body}</p>
     {long && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
       {expanded ? "閉じる" : "全文を読む"}
     </button>}
-    {item.kind !== "改訂" && <div className="guide-actions">
+    {item.kind === "改訂" ? <SearchResultLink href={article} className="guide-update">更新した記事を見る →</SearchResultLink> :
+      <div className="guide-actions guide-post-actions">
       <button type="button" aria-pressed={item.liked} disabled={busy || item.liked} onClick={async () => {
         setBusy(true);
         try {
@@ -42,11 +46,11 @@ function Item({ item, posts, refresh, ideas }: { item: Post; posts: Post[]; refr
           refresh();
         } catch (error) { setError(errorText(error)); }
         finally { setBusy(false); }
-      }}>参考になった {item.reactions}件</button>
-      {!item.parent && <Link href={topic}>返信 {count}件</Link>}
-      {ideas && !item.parent && item.target === "ideas" && <Link href={"/monthly?idea=" + encodeURIComponent(item.id)}>メニューの候補にする</Link>}
+      }}>参考になった {item.reactions}</button>
+      {ideas && !item.parent && item.target === "ideas" && <Link href={"/monthly?idea=" + encodeURIComponent(item.id)}>メニュー例の候補にする</Link>}
       <Composer parent={item.parent || item.id} onChange={refresh} />
     </div>}
+    {!item.parent && count > 0 && <Link className="guide-parent" href={topic}>報告を見る（{count}件） →</Link>}
     {error && <p role="alert">{error}</p>}
   </article>;
 }
@@ -56,7 +60,10 @@ function History({ posts }: { posts: Post[] }) {
   const changes = history(posts.map(row => ({ ...row, state: "公開" })), month);
   return <details className="guide-history">
     <summary>みんなで変えたところ</summary>
-    <label>対象月<input type="month" value={month} onChange={event => setMonth(event.target.value)} /></label>
+    <label>対象月<select value={month} onChange={event => setMonth(event.target.value)}>
+      {[...new Set([monthOf(new Date().toISOString()), ...posts.map(row => monthOf(row.created))])].sort().reverse()
+        .map(item => <option key={item} value={item}>{item.slice(0, 4)}年{Number(item.slice(5))}月</option>)}
+    </select></label>
     <p>共有されたアイデア {changes.ideas.length}件 ・ 改訂 {changes.revisions.length}件 ・ 追加した練習例 {changes.examples.length}件</p>
     {changes.revisions.map(row => <Link key={row.id} href={"/manual/" + encodeURIComponent(row.target)}>{row.body}</Link>)}
     {changes.examples.map(row => <Link key={row.id} href={"/ideas?topic=" + row.id}>{row.body}</Link>)}
@@ -110,7 +117,7 @@ export function Feed({ topic, query, ideas = false, all = false }: {
     <div className="section-heading">
       <h2>{query ? "スタッフの実践例" : ideas ? "そのアイデア、いただきます！" : "新着"}</h2>
       <div className="guide-actions">
-        <button type="button" onClick={refresh}>更新</button>
+        {(all || ideas || query) && <button type="button" onClick={refresh}>更新</button>}
         {!query && !ideas && !all && <Link href="/latest">すべて見る →</Link>}
       </div>
     </div>
@@ -129,7 +136,7 @@ export function Feed({ topic, query, ideas = false, all = false }: {
       <p>{topic ? "この話題は公開されていません。" : query ? "該当する実践例はありません。" : "まだ投稿はありません。"}</p> :
       results.map(item => <Item key={item.id} item={item} posts={posts} refresh={refresh} ideas={ideas} />)}
     {!query && !ideas && !all && posts.length > limit && <button className="guide-load" type="button" onClick={() => setLimit(value => value + 10)}>
-      さらに{Math.min(10, posts.length - limit)}件見る
+      さらに{Math.min(10, posts.length - limit)}件見る ＋
     </button>}
     {!query && !ideas && <div className="guide-actions guide-more"><Link href="/ideas">そのアイデア、いただきます！</Link><History posts={posts} /></div>}
   </section>;

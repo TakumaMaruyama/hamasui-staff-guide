@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { levels, noteNames, planLabel, reflectionCourses, todayJst, type SavedPlan, type Feedback, type DirectFeedback } from "@/src/lib/guide/menu";
+import { levels, noteNames, planLabel, reflectionCourses, roundDate, type SavedPlan, type Feedback, type DirectFeedback } from "@/src/lib/guide/menu";
 import { send, errorText, RateLimited } from "./client";
 import type { Receipt } from "./composer";
+import { dateError, dateLabel, todayJst } from "@/src/lib/guide/dates";
+import { DateFields } from "./date-fields";
 import { ClassName } from "./class-name";
 type Saved = { published: false; retryPublication: boolean } | ({ published: true } & Receipt);
 type ReviewValue = Feedback | DirectFeedback;
@@ -40,17 +42,17 @@ export function Reflection({ initial, round }: { initial: string; round: number 
   return <section className="guide-panel">
     {error && <p role="alert">{error}</p>}
     {(!!plans?.length || !direct) && <div className="guide-actions reflection-mode">
-      <button type="button" disabled={locked} aria-pressed={direct} onClick={() => { if (!direct) changeTarget(() => setDirect(true)); }}>メニューなしで振り返る</button>
-      {!!plans?.length && <button type="button" disabled={locked} aria-pressed={!direct} onClick={() => { if (direct) changeTarget(() => setDirect(false)); }}>保存したメニューから選ぶ</button>}
+      <button type="button" disabled={locked} aria-pressed={direct} onClick={() => { if (!direct) changeTarget(() => setDirect(true)); }}>メニュー例なしで振り返る</button>
+      {!!plans?.length && <button type="button" disabled={locked} aria-pressed={!direct} onClick={() => { if (direct) changeTarget(() => setDirect(false)); }}>保存したメニュー例から選ぶ</button>}
     </div>}
     {direct && <Review key={formId} onLock={setLocked} onEdit={() => setDirty(true)} onSaved={value => {
       setDirty(false);
-      if ("date" in value) setHistory(items => [value, ...items]);
+      if ("format" in value) setHistory(items => [value, ...items]);
     }} onNext={() => setFormId(value => value + 1)} />}
     {!direct && !plans && !error && <p>クラスの記録を確認中…</p>}
-    {!direct && plans && !plans.length && <p>保存済みのメニューがありません。<button type="button" onClick={() => { if (!direct) changeTarget(() => setDirect(true)); }}>メニューなしで振り返る</button></p>}
+    {!direct && plans && !plans.length && <p>保存済みのメニュー例がありません。<button type="button" onClick={() => { if (!direct) changeTarget(() => setDirect(true)); }}>メニュー例なしで振り返る</button></p>}
     {!direct && !!plans?.length && <>
-      <label>メニューを選ぶ<select disabled={locked} value={record?.id ?? ""} onChange={event => changeTarget(() => { setId(event.target.value); setSelected(0); })}>
+      <label>メニュー例を選ぶ<select disabled={locked} value={record?.id ?? ""} onChange={event => changeTarget(() => { setId(event.target.value); setSelected(0); })}>
         <option value="">選択してください</option>
         {plans.map(({ id, plan }, index) => <option key={id} value={id}>
           {planLabel(plan)} ・ 版{plans.length - index}
@@ -59,9 +61,9 @@ export function Reflection({ initial, round }: { initial: string; round: number 
       {record && !exercises && <p className="guide-notice">{planLabel(record.plan)}</p>}
       {record && !single && <label>実施回<select disabled={locked} value={exercises ? selected : 0} onChange={event => changeTarget(() => setSelected(Number(event.target.value)))}>
         <option value={0}>選択してください</option>
-        {record.plan.rounds.map((_, index) => <option key={index} value={index + 1}>第{index + 1}回</option>)}
+        {record.plan.rounds.map((_, index) => <option key={index} value={index + 1}>第{index + 1}回{roundDate(record.plan, index) && " ・ " + dateLabel(roundDate(record.plan, index)!)}</option>)}
       </select></label>}
-      {initial && !record && <p>メニューを選び直してください。</p>}
+      {initial && !record && <p>メニュー例を選び直してください。</p>}
       {record && exercises && <Review key={id + "-" + activeRound} record={record} round={activeRound} onLock={setLocked} onEdit={() => setDirty(true)} onSaved={value => {
         setDirty(false);
         if ("round" in value) setPlans(plans?.map(item => item.id === record.id ? { ...item, feedback: [...item.feedback, value] } : item));
@@ -69,16 +71,16 @@ export function Reflection({ initial, round }: { initial: string; round: number 
       {record && <details className="guide-history">
         <summary>この版の振り返り {record.feedback.length}件</summary>
         {record.feedback.map((item, index) => <article key={index} className="guide-item">
-          <strong>{!single && "第" + item.round + "回 ・ "}{item.status && item.status + " ・ "}{item.level}</strong>
+          <strong>{item.date && dateLabel(item.date) + " ・ "}{!single && "第" + item.round + "回 ・ "}{item.status && item.status + " ・ "}{item.level}</strong>
           {item.scores.map((score, i) => score && <p key={i}>{record.plan.rounds[item.round - 1][i].name} ・ {score}</p>)}
           {item.notes.map((note, i) => note && <p key={i}>{noteNames[i]} {note}</p>)}
         </article>)}
       </details>}
     </>}
     {direct && history.length > 0 && <details className="guide-history">
-      <summary>メニューなしの振り返り {history.length}件</summary>
+      <summary>メニュー例なしの振り返り {history.length}件</summary>
       {history.map((item, i) => <article key={i} className="guide-item">
-        <strong>{item.date} ・ {item.course} {item.group}</strong>
+        <strong>{dateLabel(item.date)} ・ {item.course} {item.group}</strong>
         <p>{item.status && item.status + " ・ "}{item.level}</p>
         {item.notes.map((note, index) => note && <p key={index}>{noteNames[index]} {note}</p>)}
       </article>)}
@@ -92,6 +94,9 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
 }) {
   const plan = record?.plan;
   const [today] = useState(todayJst);
+  const planned = plan && round ? roundDate(plan, round - 1) : undefined;
+  const [date, setDate] = useState(plan ? planned ?? "" : today);
+  const dateProblem = dateError(date) || (date > today ? "実施日は今日以前の日付を選んでください。" : "");
   const [saved, setSaved] = useState<ReviewValue>();
   const [receipt, setReceipt] = useState<Saved>();
   const [cancelled, setCancelled] = useState(false);
@@ -177,27 +182,35 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
 
   return <form onChange={() => { key.current = ""; setError(""); onLock(false); onEdit(); }} onSubmit={event => {
     event.preventDefault();
+    if (dateProblem) return;
     const fields = new FormData(event.currentTarget);
     const common = {
-      level: String(fields.get("level")), notes: fields.getAll("note").map(String),
+      date, level: String(fields.get("level")), notes: fields.getAll("note").map(String),
     };
     void save(record && round ? { ...common, round, scores: fields.getAll("score").map(String) } : {
       ...common, format: "direct-v1", course: String(fields.get("course")) as DirectFeedback["course"],
-      date: String(fields.get("date")), group: String(fields.get("group")).trim(),
+      group: String(fields.get("group")).trim(),
     });
   }}>
-    {plan && <h2>{planLabel(plan)}{plan.count > 1 && " ・ 第" + round + "回"}</h2>}
+    {plan && <h2>{plan.course} ・ {plan.group}{plan.count > 1 && " ・ 第" + round + "回"}</h2>}
     <fieldset disabled={busy}>
       {!plan && <>
         <div className="guide-fields">
           <label>コース<select name="course" required>
             {reflectionCourses.map(course => <option key={course}>{course}</option>)}
           </select></label>
-          <label>実施日<input type="date" name="date" required defaultValue={today} max={today} min="2000-01-01" /></label>
           <ClassName />
         </div>
-        <small>初級〜上級は、クラス名を入れると同じクラスの翌月のメニューに活用できます。</small>
+        <small>初級〜上級は、クラス名を入れると同じクラスの翌月のメニュー例に活用できます。</small>
       </>}
+      {planned && <p className="guide-planned">予定日 {dateLabel(planned)}</p>}
+      {plan && !planned && <p className="guide-planned">対象月 {planLabel(plan).split(" ・ ")[0]} ・ 実施日を選んでください。</p>}
+      <DateFields label="実施日" date={date} error={dateProblem} onChange={value => {
+        setDate(value);
+        onEdit();
+        setError("");
+        key.current = "";
+      }} />
       <fieldset className="guide-options">
         <legend>全体の難易度</legend>
         {levels.map(level => <label key={level}>
@@ -205,10 +218,7 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
         </label>)}
       </fieldset>
       <label>{noteNames[0]}<textarea name="note" maxLength={600} /></label>
-      {noteNames.slice(1).map(note => <details className="guide-history" key={note}>
-        <summary>{note}（任意）</summary>
-        <textarea aria-label={note} name="note" maxLength={600} />
-      </details>)}
+      <label>{noteNames[1]}（任意）<textarea name="note" maxLength={600} /></label>
       {plan && round && <details className="guide-history">
         <summary>練習ごとの評価（任意）</summary>
         {plan.rounds[round - 1].map((item, index) => <label key={index} className="guide-score">
@@ -220,8 +230,8 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
       </details>}
     </fieldset>
     <p className="guide-notice">評価とすべてのメモを匿名でスタッフ全員に共有します。氏名や個人を特定できる情報は書かないでください。</p>
-    <small>翌月のメニュー作成時に、評価とメモから読み取った傾向を外部AIに送ります。新着への共有は60秒以内に取り消せます。</small>
-    <button className="guide-primary" disabled={busy}>{busy ? "保存中…" :
+    <small>翌月のメニュー例作成時に、評価とメモから読み取った傾向を外部AIに送ります。新着への共有は60秒以内に取り消せます。</small>
+    <button className="guide-primary" disabled={busy || !!dateProblem}>{busy ? "保存中…" :
       error && !notAttempted ? "保存状況を確認" : "振り返りを保存して共有"}</button>
     {error && <p role="alert">{error}</p>}
   </form>;

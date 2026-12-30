@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import type { Answer } from "@/src/lib/guide/ai";
 
 function revealHashTarget(): void {
   let id: string;
@@ -39,14 +41,49 @@ export function ManualAnchorBehavior() {
 
 const SEARCH_SCROLL_KEY = "staff-guide-search-scroll";
 
-export function SearchScrollRestoration() {
+type SearchPosition = { query: string; article: string; y: number; created: number };
+const expiry = 5 * 60_000;
+let returnedAnswers: { created: number; answers: Answer[] } | undefined;
+
+export function restoreAnswers(query: string) {
+  const saved = searchPosition();
+  if (saved?.query !== query || saved.created !== returnedAnswers?.created) return;
+  return returnedAnswers.answers;
+}
+
+function searchPosition(): SearchPosition | undefined {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(SEARCH_SCROLL_KEY) ?? "null");
+    if (typeof value?.query === "string" && value.query.length <= 120
+      && typeof value.article === "string" && Number.isFinite(value.y) && value.y >= 0
+      && Number.isFinite(value.created) && value.created <= Date.now() && Date.now() - value.created < expiry) return value;
+  } catch {
+    // Browser storage is optional.
+  }
+}
+
+export function SearchReturn() {
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const saved = searchPosition();
+      if (saved?.article === window.location.pathname) setQuery(saved.query);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return query ? <Link className="search-return" replace href={"/search?q=" + encodeURIComponent(query)}>
+    ← 検索結果に戻る
+  </Link> : null;
+}
+
+export function SearchScrollRestoration({ query }: { query: string }) {
   useEffect(() => {
     const restore = () => {
-      const saved = window.sessionStorage.getItem(SEARCH_SCROLL_KEY);
-      if (saved === null) return;
-      window.sessionStorage.removeItem(SEARCH_SCROLL_KEY);
-      const y = Number(saved);
-      if (Number.isFinite(y) && y >= 0) window.requestAnimationFrame(() => window.scrollTo(0, y));
+      const saved = searchPosition();
+      returnedAnswers = undefined;
+      try { sessionStorage.removeItem(SEARCH_SCROLL_KEY); } catch { return; }
+      if (!saved) return;
+      if (saved.query === query) window.requestAnimationFrame(() => window.scrollTo({ top: saved.y, behavior: "instant" }));
     };
     const timeout = window.setTimeout(restore, 0);
     window.addEventListener("pageshow", restore);
@@ -56,14 +93,21 @@ export function SearchScrollRestoration() {
       window.removeEventListener("pageshow", restore);
       window.removeEventListener("popstate", restore);
     };
-  }, []);
+  }, [query]);
   return null;
 }
 
-export function rememberSearchPosition(): void {
+export function rememberSearchPosition(href: string, answers?: Answer[]): void {
   try {
-    window.sessionStorage.setItem(SEARCH_SCROLL_KEY, String(window.scrollY));
+    const query = new URLSearchParams(window.location.search).get("q")?.slice(0, 120);
+    if (!query || window.location.pathname !== "/search" || !href.startsWith("/manual/")) return;
+    const saved = { query, article: href.split("#")[0], y: window.scrollY, created: Date.now() };
+    returnedAnswers = answers ? { created: saved.created, answers } : undefined;
+    if (answers) window.setTimeout(() => {
+      if (returnedAnswers?.created === saved.created) returnedAnswers = undefined;
+    }, expiry);
+    sessionStorage.setItem(SEARCH_SCROLL_KEY, JSON.stringify(saved));
   } catch {
-    // Browser storage is optional; native history restoration still applies.
+    // Native history restoration still applies.
   }
 }

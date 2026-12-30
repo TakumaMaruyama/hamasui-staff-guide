@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ManualPage, ManualSnapshot } from "@/src/types/manual";
-import { buildPlan, courses, defaults, directFeedback, directTarget, directRecords, feedback, focusOptions, planLabel, propose, reflectionText, replaceExercise, savedPlans, settings as readSettings, todayJst, validPlan, type Plan } from "@/src/lib/guide/menu";
+import { buildPlan, courses, defaults, directFeedback, directTarget, directRecords, feedback, focusOptions, planLabel, propose, reflectionText, replaceExercise, savedPlans, settings as readSettings, validPlan, type Plan } from "@/src/lib/guide/menu";
+import { dateError, dateLabel, nextOpenDay, schedule, todayJst, validDate } from "@/src/lib/guide/dates";
 import { BadInput, Unavailable, type Entry } from "@/src/lib/guide/records";
 
 function page(title: string, parentId?: string): ManualPage {
@@ -100,6 +101,28 @@ describe("月間案と振り返り", () => {
     expect(() => feedback({ ...review, round: 5 }, plan)).toThrow(BadInput);
   });
 
+  it("営業日を同曜日で4回選び、休館と年始を飛ばす", () => {
+    const friday = schedule("2027-01-08", 4, "金曜18時");
+    expect(friday.dates).toEqual(["2027-01-08", "2027-01-15", "2027-01-22", "2027-01-29"]);
+    expect(dateLabel(friday.dates[0])).toBe("2027年1月8日（金）");
+    const tuesday = schedule("2027-03-16", 4, "火曜15時");
+    expect(tuesday.dates).toEqual(["2027-03-16", "2027-03-23", "2027-04-06", "2027-04-13"]);
+    expect(tuesday.skipped).toEqual([{ date: "2027-03-30", reason: "月末休館" }]);
+    expect(schedule("2026-12-25", 4, "金曜18時").skipped).toEqual([{ date: "2027-01-01", reason: "年始休館" }]);
+    expect(nextOpenDay("2026-12-25", "金曜18時")).toBe("2026-12-25");
+    expect(nextOpenDay("2026-12-26", "金曜18時")).toBe("2027-01-08");
+    expect(nextOpenDay("2027-01-01", "日曜17時")).toBe("2027-01-10");
+    expect(dateError("2027-01-07")).toContain("木曜");
+    expect(dateError("2026-01-29")).toContain("木曜");
+    expect(dateError("2027-01-30")).toBe("");
+    expect(dateError("2027-01-31")).toBe("");
+    expect(dateError("2027-01-08", "火曜18時")).toContain("火曜");
+    expect(dateError("2028-02-29")).toContain("月末");
+    expect(validDate("2028-02-29")).toBe(true);
+    expect(validDate("2027-02-29")).toBe(false);
+    expect(schedule("2099-12-28", 4, "").error).toBeTruthy();
+  });
+
   it("1回分の日付は日本時間の当日を基準に実在日と対象月を照合する", () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-30T15:00:00Z"));
     try {
@@ -107,11 +130,14 @@ describe("月間案と振り返り", () => {
     } finally {
       now.mockRestore();
     }
-    const input = { ...settings, count: 1, month: "2024-02", date: "2024-02-29" };
+    const input = { ...settings, count: 1, month: "2024-02", date: "2024-02-28" };
     const single = validPlan(buildPlan(readSettings(input), snapshot));
-    expect(single.date).toBe("2024-02-29");
-    expect(planLabel(single)).toContain("2024年2月29日 ・ 1回分");
-    for (const change of [{ date: "2024-02-30" }, { date: "2024-03-01" }, { date: null }, { count: 4 }]) {
+    expect(single.date).toBe("2024-02-28");
+    expect(single.dates).toEqual(["2024-02-28"]);
+    const legacySingle = { ...single, date: "2024-02-29", dates: undefined };
+    expect(validPlan(legacySingle)).toEqual(legacySingle);
+    expect(planLabel(single)).toContain("2024年2月28日（水） ・ 1回分");
+    for (const change of [{ date: "2024-02-30" }, { date: "2024-03-01" }, { date: null }, { count: 2 }]) {
       expect(() => readSettings({ ...input, ...change })).toThrow(BadInput);
     }
     for (let count = 1; count <= 12; count++) {
@@ -160,6 +186,38 @@ describe("月間案と振り返り", () => {
     expect(payload).toContain("声かけの工夫");
     expect(payload).not.toMatch(/2026|水曜|短く区切った/);
     expect(payload.match(/"level"/g)).toHaveLength(4);
+  });
+
+  it("予定月と異なる実施月を使い、旧3欄と新2欄の記録を保つ", async () => {
+    const input = { ...settings, month: "2026-03", date: "2026-03-17", group: "火曜15時" };
+    const actual = buildPlan(input, snapshot);
+    expect(actual.dates).toEqual(["2026-03-17", "2026-03-24", "2026-04-07", "2026-04-14"]);
+    expect(() => validPlan({ ...actual, dates: ["2026-03-17", "2026-03-24", "2026-03-31", "2026-04-07"] })).toThrow(BadInput);
+    const value = { round: 3, date: "2026-04-08", level: "難しい", scores: ["", "簡単", "", "", "", ""], notes: ["短く区切った", "声かけ"] };
+    const legacy = { ...value, date: undefined, round: 1, status: "実施", notes: ["", "", "見本の提示"] };
+    const base = { state: "保存", target: "中級/火曜15時/2026-03", created: snapshot.syncedAt } as const;
+    const rows: Entry[] = [
+      { ...base, id: "first", parent: "", kind: "案", body: JSON.stringify(actual) },
+      { ...base, id: "old", parent: "", kind: "案", body: JSON.stringify({ ...plan, month: input.month, group: input.group }) },
+      { ...base, id: "new", parent: "first", kind: "振り返り", body: JSON.stringify(value) },
+      { ...base, id: "legacy", parent: "old", kind: "振り返り", body: JSON.stringify(legacy) },
+    ];
+    const saved = savedPlans(rows);
+    expect(saved[0].feedback[0]).toEqual(value);
+    expect(saved[1].plan.dates).toBeUndefined();
+    expect(saved[1].feedback[0].notes).toEqual(legacy.notes);
+    expect(reflectionText(value, actual)).not.toMatch(/火曜|2026|4月|次の担当者/);
+    expect(reflectionText(legacy, plan)).toContain("次の担当者へのメモ");
+    const generate = vi.fn(async () => ({ change: "短く区切る", reason: "難しいと感じた練習がある" }));
+    await propose({ ...input, month: "2026-05" }, saved, generate);
+    expect(JSON.stringify(generate.mock.calls)).toContain("短い区間に分ける");
+    expect(JSON.stringify(generate.mock.calls)).not.toMatch(/2026|火曜|見本|声かけ$/);
+    generate.mockClear();
+    await propose({ ...input, month: "2026-04" }, saved, generate);
+    expect(JSON.stringify(generate.mock.calls)).toContain("見本の提示");
+    expect(JSON.stringify(generate.mock.calls)).not.toContain("短い区間に分ける");
+    expect(await propose({ ...input, month: "2026-05", group: "火曜18時" }, saved, generate)).toBeNull();
+    expect(await propose({ ...input, month: "2026-05", course: "初級" }, saved, generate)).toBeNull();
   });
 
   it("時間・用具・重点・カテゴリを検証して一つだけ変える", async () => {
