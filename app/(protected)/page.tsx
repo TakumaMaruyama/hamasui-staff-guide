@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Feed, LessonLinks } from "@/src/components/guide/feed";
+import { Feed } from "@/src/components/guide/feed";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ManualLoading } from "@/src/components/manual-loading";
@@ -8,7 +8,6 @@ import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
 import { SearchForm } from "@/src/components/search-form";
 import { SyncButton } from "@/src/components/sync-button";
 import { coachingReferenceAssets } from "@/src/lib/manuals/coaching-reference";
-import { iconForCategory, siteConfig } from "@/src/config/site";
 import {
   coachingCourses,
   fieldManualGroups,
@@ -62,89 +61,64 @@ async function HomeContent() {
         <StaleWarning syncedAt={snapshot.syncedAt} />
       ) : null}
 
-      <section className="home-hero" aria-labelledby="home-title">
-        <div className="home-hero__inner">
-          <p className="eyebrow">{siteConfig.organization}</p>
-          <h1 id="home-title">{siteConfig.concept}</h1>
-        </div>
-      </section>
-
       <div className="page-container home-content">
-        <LessonLinks />
-        <section className="home-coaching-panel" aria-labelledby="home-coaching-title">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">コースから選ぶ</p>
-              <h2 id="home-coaching-title">指導を探す</h2>
-            </div>
-            <div className="guide-actions">
-              <Link href="/coaching">選び方を見る</Link>
-              <Link href="#latest">新着を見る ↓</Link>
-            </div>
-          </div>
-
-          <div className="home-course-grid">
-            {courses.map((course) => (
-              <Link
-                href={{ pathname: "/coaching", query: { course: course.key } }}
-                key={course.key}
-              >
-                <strong>{course.title}</strong>
-                <small>{course.pages.length > 0 ? `${course.pages.length}種目` : "種目を確認"}</small>
-              </Link>
-            ))}
-          </div>
-        </section>
-
-        <Link className="safety-quick-link" href="/emergency">
-          <span className="safety-quick-link__icon" aria-hidden="true">!</span>
-          <span>
-            <strong>安全・緊急対応</strong>
-            <small>事故や急変時の対応を確認する</small>
-          </span>
-          <span aria-hidden="true">→</span>
-        </Link>
-
-        <nav className="home-priority-guides" aria-label="すぐに開くガイド">
-          <Link href={newcomerPage ? `/manual/${encodeURIComponent(newcomerPage.slug)}` : "/search?q=%E6%96%B0%E4%BA%BA%E3%82%B9%E3%82%BF%E3%83%83%E3%83%95%20%E5%88%9D%E6%97%A5%E3%81%AE%E6%B5%81%E3%82%8C"}>
-            新人スタッフ｜初日の流れ
-          </Link>
-          <Link href={mapPage ? `/manual/${encodeURIComponent(mapPage.slug)}` : "/coaching#coaching-map"}>
-            昇級・指導内容マップ
-          </Link>
-        </nav>
-
         <div className="home-search"><SearchForm /></div>
+        <div className="home-workspace">
+          <div className="home-instruction">
+            <nav className="home-tools" aria-label="レッスンと安全">
+              <Link href="/monthly"><span className="guide-icon guide-icon--calendar" aria-hidden="true" />月間メニュー</Link>
+              <Link href="/reflection"><span className="guide-icon guide-icon--memo" aria-hidden="true" />振り返り</Link>
+              <Link href="/emergency"><span className="guide-icon guide-icon--safety" aria-hidden="true" />安全・緊急対応</Link>
+            </nav>
+            <section className="home-coaching-panel" aria-labelledby="home-coaching-title">
+              <div className="section-heading">
+                <h2 id="home-coaching-title">指導を探す</h2>
+                <Link href="/coaching">コースの全体像</Link>
+              </div>
+              <div className="home-course-grid">
+                {courses.map(course => (
+                  <Link href={{ pathname: "/coaching", query: { course: course.key } }} key={course.key}>
+                    {course.title}
+                  </Link>
+                ))}
+              </div>
+            </section>
+            <nav className="home-priority-guides" aria-label="すぐに開くガイド">
+              <Link href={newcomerPage ? `/manual/${encodeURIComponent(newcomerPage.slug)}` : "/search?q=%E6%96%B0%E4%BA%BA%E3%82%B9%E3%82%BF%E3%83%83%E3%83%95%20%E5%88%9D%E6%97%A5%E3%81%AE%E6%B5%81%E3%82%8C"}>
+                新人スタッフ｜初日の流れ
+              </Link>
+              <Link href={mapPage ? `/manual/${encodeURIComponent(mapPage.slug)}` : "/coaching#coaching-map"}>
+                昇級・指導内容マップ
+              </Link>
+            </nav>
 
-        <Feed />
-        <ManualPreferenceLists pages={pageSummaries} />
-
-        <section className="field-command-panel" aria-labelledby="field-command-title">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">業務場面から選ぶ</p>
-              <h2 id="field-command-title">指導以外の業務</h2>
+          </div>
+          <Feed />
+          <ManualPreferenceLists pages={pageSummaries} />
+          <section className="field-command-panel" aria-labelledby="field-command-title">
+            <div className="section-heading">
+              <div>
+                <h2 id="field-command-title">指導以外の業務</h2>
+              </div>
             </div>
-          </div>
 
-          <div className="field-action-grid">
-            {OPERATION_FIELD_LINKS.map((item) => {
-              const group = groups.find((candidate) => candidate.key === item.key);
-              return (
-                <Link className="field-action-card" href={item.href} key={item.key}>
-                  <span className="field-action-card__icon" aria-hidden="true">
-                    {iconForCategory(group?.title ?? item.label)}
-                  </span>
-                  <span>
-                    <strong>{item.label}</strong>
-                    <small>{group?.pages.length ?? 0}件</small>
-                  </span>
-                  <span aria-hidden="true">→</span>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
+            <div className="field-action-grid">
+              {OPERATION_FIELD_LINKS.map((item) => {
+                const group = groups.find((candidate) => candidate.key === item.key);
+                return (
+                  <Link className="field-action-card" href={item.href} key={item.key}>
+                    <span>
+                      <strong>{item.label}</strong>
+                      <small>{group?.pages.length ?? 0}件</small>
+                    </span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+
+        </div>
 
         {OPERATION_FIELD_LINKS.map((item) => (
           <FieldManualSection
@@ -160,7 +134,6 @@ async function HomeContent() {
         <section className="home-section" aria-labelledby="recent-title">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">最新情報</p>
               <h2 id="recent-title">最近更新されたページ</h2>
             </div>
           </div>
@@ -188,7 +161,6 @@ async function HomeContent() {
           <div>
             <p className="eyebrow">全{snapshot.pages.length}ページ</p>
             <h2 id="all-manuals-title">すべてのマニュアル</h2>
-            <p>階層順の一覧から探せます。</p>
           </div>
           <Link href="/manuals">一覧を開く →</Link>
         </section>
@@ -221,7 +193,6 @@ function FieldManualSection({ group, id, title }: { group?: FieldManualGroup; id
     <section className="home-section field-manual-section" id={id} aria-labelledby={`${id}-title`}>
       <div className="section-heading">
         <div>
-          <p className="eyebrow">{group.title}</p>
           <h2 id={`${id}-title`}>{title}</h2>
         </div>
       </div>
@@ -246,7 +217,6 @@ function SecondaryManualSection({ groups }: { groups: FieldManualGroup[] }) {
     <section className="home-section secondary-manuals" aria-labelledby="secondary-manuals-title">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">はじめに・その他</p>
           <h2 id="secondary-manuals-title">その他のマニュアル</h2>
         </div>
       </div>

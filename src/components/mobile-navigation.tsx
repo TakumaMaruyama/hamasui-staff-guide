@@ -36,6 +36,7 @@ function NavigationItems({ pathname }: { pathname: string }) {
             key={item.href}
             aria-current={isCurrent ? "page" : undefined}
           >
+            <span aria-hidden="true" className={`guide-icon guide-icon--${item.match === "emergency" ? "safety" : item.match}`} />
             <span>{item.label}</span>
           </Link>
         );

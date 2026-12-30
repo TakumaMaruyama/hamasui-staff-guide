@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { GuideStore } from "./notion";
+import { reflectionText, type Feedback, type Plan } from "./menu";
 import { BadInput, cleanText, Expired, Unavailable, undoWindow, visible, type Destination, type Entry, type Post } from "./records";
 
 const noncePattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -8,7 +9,8 @@ export function nonce(value: unknown) {
   return value;
 }
 
-export class RateLimited extends Error {}
+export class NotAttempted extends Error {}
+export class RateLimited extends NotAttempted {}
 
 export class GuideService {
   private readonly pending = new Map<string, Promise<Entry>>();
@@ -39,7 +41,14 @@ export class GuideService {
   }
 
   private async persist(source: Destination, row: Entry, retry: boolean) {
-    const prior = await this.store.find(source, row.id);
+    let prior: Entry | undefined;
+    try {
+      prior = await this.store.find(source, row.id);
+    } catch (error) {
+      // A failed initial lookup is distinct from a create with an unknown outcome.
+      if (!retry && !this.uncertain.has(row.id)) throw new NotAttempted();
+      throw error;
+    }
     if (prior) {
       this.uncertain.delete(row.id);
       return prior;
@@ -50,7 +59,10 @@ export class GuideService {
     } catch (error) {
       const status = (error as { status?: number })?.status;
       if (!status || status >= 500) this.uncertain.add(row.id);
-      const saved = await this.store.find(source, row.id);
+      const saved = await this.store.find(source, row.id).catch(lookupError => {
+        if (status === 429) throw new RateLimited();
+        throw lookupError;
+      });
       if (!saved && status === 429) throw new RateLimited();
       if (!saved) throw new Unavailable();
       this.uncertain.delete(row.id);
@@ -77,6 +89,7 @@ export class GuideService {
     const parent = cleanText(data.parent ?? "", 128, true);
     const body = cleanText(data.body, 1200);
     let target = cleanText(data.target ?? "", 250, true);
+    if (target === "reflection") throw new BadInput();
     if (parent) {
       const root = await this.store.find("public", parent);
       if (!root || root.state !== "公開" || root.kind !== "投稿" || root.parent) throw new BadInput();
@@ -87,12 +100,32 @@ export class GuideService {
       id, body, target, parent, created: "",
       kind: parent ? "返信" : "投稿", state: source === "private" ? "受付" : "公開",
     }, data.retry === true);
+    return this.receipt(source, row, data.key as string);
+  }
+
+  private receipt(source: "public" | "private", row: Entry, key: string) {
     const remaining = Math.max(0, Date.parse(row.created) + undoWindow - this.now());
     return {
-      ...(source === "public" ? { id } : {}),
-      undo: this.digest("undo", source, id, data.key as string),
+      ...(source === "public" ? { id: row.id } : {}),
+      undo: this.digest("undo", source, row.id, key),
       remaining,
     };
+  }
+
+  async saveReflection(key: string, planId: string, plan: Plan, value: Feedback, retry: boolean, retryPublication: boolean) {
+    const target = plan.course + "/" + plan.group + "/" + plan.month;
+    await this.saveClass(key, "振り返り", target, planId, JSON.stringify(value), retry);
+    const id = this.digest("post", "public", key);
+    try {
+      const row = await this.save("public", {
+        id, kind: "投稿", state: "公開", parent: "", target: "reflection",
+        body: reflectionText(value, plan), created: "",
+      }, retry && !retryPublication);
+      return { published: true, ...this.receipt("public", row, key) };
+    } catch (error) {
+      if (error instanceof BadInput) throw error;
+      return { published: false, retryPublication: error instanceof NotAttempted };
+    }
   }
 
   async cancel(data: Record<string, unknown>) {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./guide.css";
+import "./guide-icons.css";
 import { siteConfig } from "@/src/config/site";
 
 export const metadata: Metadata = {

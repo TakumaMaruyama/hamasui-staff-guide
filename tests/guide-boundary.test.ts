@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/guide/route";
 import { guideService } from "@/src/lib/guide/config";
+import * as config from "@/src/lib/guide/config";
+import { GuideService } from "@/src/lib/guide/service";
 import { Unavailable } from "@/src/lib/guide/records";
 import { NotionGuideStore } from "@/src/lib/guide/notion";
 
@@ -18,6 +20,7 @@ function request(action: string, origin?: string) {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("スタッフAPIの境界", () => {
@@ -26,6 +29,24 @@ describe("スタッフAPIの境界", () => {
     expect((await POST(request("post"))).status).toBe(403);
     expect((await POST(request("posts", "https://other.example"))).status).toBe(403);
     expect((await POST(request("posts", "https://staff.example"))).status).toBe(503);
+  });
+
+  it("旧画面からの保存は拒否し、クラス一覧取得の失敗は安全に再試行できる", async () => {
+    const store = new NotionGuideStore("fixture", { public: "public", private: "private", class: "class" });
+    const list = vi.spyOn(store, "list").mockRejectedValueOnce(new Unavailable()).mockResolvedValue([]);
+    const create = vi.spyOn(store, "create");
+    vi.spyOn(config, "guideService").mockReturnValue(new GuideService(store, "fixture"));
+    const write = (action: string, retry = false) => POST(new Request(url, {
+      method: "POST", headers: { "content-type": "application/json", origin: "https://staff.example" },
+      body: JSON.stringify({ action, id: "plan-id", retry }),
+    }));
+    expect((await write("feedback")).status).toBe(400);
+    expect(list).not.toHaveBeenCalled();
+    const first = await write("save-reflection");
+    expect(first.status).toBe(503);
+    expect(await first.json()).toMatchObject({ retryable: true });
+    expect((await write("save-reflection")).status).toBe(400);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("同一のリアクションは時刻差を許容し、状態が食い違うときは隠す", async () => {

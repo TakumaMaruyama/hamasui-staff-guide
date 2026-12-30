@@ -26,7 +26,7 @@ export function SearchForm({ defaultValue = "", compact = false }: SearchFormPro
           type="search"
           name="q"
           defaultValue={defaultValue}
-          placeholder="例：進級基準、緊急時対応"
+          placeholder="例：息継ぎ、進級基準"
         />
         <button type="submit">検索</button>
       </div>

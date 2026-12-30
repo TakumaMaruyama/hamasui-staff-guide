@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { send, errorText, RateLimited } from "./client";
 
-type Receipt = { remaining: number; undo: string; id?: string };
-export function Composer({ target = "", parent, shared, onChange, onLock }: {
-  target?: string; parent?: string; shared?: string; onChange?: () => void; onLock?: (locked: boolean) => void;
+export type Receipt = { remaining: number; undo: string; id?: string };
+export function Composer({ target = "", parent, onChange }: {
+  target?: string; parent?: string; onChange?: () => void;
 }) {
-  const [open, setOpen] = useState(shared !== undefined);
-  const [body, setBody] = useState(shared ?? "");
+  const [open, setOpen] = useState(false);
+  const [body, setBody] = useState("");
   const [isPrivate, setPrivate] = useState(false);
   const [receipt, setReceipt] = useState<Receipt>();
   const [remaining, setRemaining] = useState(0);
@@ -32,7 +32,6 @@ export function Composer({ target = "", parent, shared, onChange, onLock }: {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
-    onLock?.(true);
     setError("");
     try {
       if (cancel) {
@@ -43,7 +42,6 @@ export function Composer({ target = "", parent, shared, onChange, onLock }: {
         key.current = "";
         setBody("");
         setError("取り消しました。");
-        onLock?.(false);
       } else {
         const retry = Boolean(key.current);
         key.current ||= crypto.randomUUID();
@@ -53,7 +51,6 @@ export function Composer({ target = "", parent, shared, onChange, onLock }: {
       }
       if (!isPrivate) onChange?.();
     } catch (error) {
-      if (!cancel) onLock?.(false);
       if (!cancel && error instanceof RateLimited) key.current = "";
       setError(!cancel && key.current ? "保存結果が未確認です。同じ内容のまま再度押すと、保存状況を確認できます。" : errorText(error));
     } finally {
@@ -65,21 +62,21 @@ export function Composer({ target = "", parent, shared, onChange, onLock }: {
     <strong>{isPrivate ? "丸山さんだけに送りました。" : "匿名で新着に投稿しました。"}</strong>
     {remaining > 0 && <button type="button" disabled={busy} onClick={() => submit(true)}>取り消す（残り{remaining}秒）</button>}
     {error && <p>{error}</p>}
-    {!shared && !remaining && <button type="button" onClick={() => {
+    {!remaining && <button type="button" onClick={() => {
       setReceipt(undefined); setBody(""); setOpen(false); setPrivate(false); key.current = "";
     }}>閉じる</button>}
   </div>;
   return <div className="guide-compose">
-    {shared === undefined && <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setError(""); }}>
+    <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setError(""); }}>
       {parent ? "試した結果を返信" : target === "ideas" ? "アイデアを投稿" : "要望を送る"}
-    </button>}
+    </button>
     {open && <form onSubmit={event => { event.preventDefault(); void submit(false); }}>
-      {shared === undefined && <fieldset disabled={busy}>
+      <fieldset disabled={busy}>
         <legend>送信先</legend>
         <label><input type="radio" checked={!isPrivate} onChange={() => { setPrivate(false); key.current = ""; }} />スタッフ全員</label>
         <label><input type="radio" checked={isPrivate} onChange={() => { setPrivate(true); key.current = ""; }} />丸山さんだけに送る</label>
-      </fieldset>}
-      <label>{shared !== undefined ? "公開する文章を確認・調整" : parent ? "試した結果や工夫" : "気づいたことや工夫"}
+      </fieldset>
+      <label>{parent ? "試した結果や工夫" : "気づいたことや工夫"}
         <textarea value={body} required maxLength={1200} disabled={busy} onChange={event => {
           setBody(event.target.value); key.current = "";
         }} />

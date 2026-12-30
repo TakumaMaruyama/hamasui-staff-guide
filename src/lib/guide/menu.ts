@@ -18,6 +18,7 @@ export type Settings = { course: Course; group: string; month: string; minutes: 
 export type Exercise = { name: string; category: string; href: string; minutes: number; note?: string; focus?: boolean; idea?: string };
 export type Plan = Settings & { rounds: Exercise[][]; reason?: string };
 export type Feedback = { round: number; status: string; level: string; scores: string[]; notes: string[] };
+export const noteNames = ["気づいたこと", "うまくいった工夫", "次の担当者へのメモ"];
 export type SavedPlan = { id: string; plan: Plan; feedback: Feedback[] };
 export type Proposal = { reason: string; change: string };
 export function defaults(course: Course) {
@@ -135,6 +136,13 @@ export function feedback(input: Record<string, unknown>, plan: Plan): Feedback {
     round, status: input.status as string, level: input.level as string, scores: input.scores,
     notes: input.notes.map(note => cleanText(note, 600, true)),
   };
+}
+
+export function reflectionText(value: Feedback, plan: Plan) {
+  const scores = value.scores.flatMap((score, index) =>
+    score ? [plan.rounds[value.round - 1][index].name + " " + score] : []);
+  const notes = value.notes.flatMap((note, index) => note ? ["\n【" + noteNames[index] + "】\n" + note] : []);
+  return [plan.course + " ・ 第" + value.round + "回", value.status + " ・ 全体の難易度 " + value.level, ...scores, ...notes].join("\n");
 }
 
 export function savedPlans(rows: Entry[]): SavedPlan[] {

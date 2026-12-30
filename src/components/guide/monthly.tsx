@@ -97,7 +97,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
             <label>クラス名<input placeholder="例：水曜 16時" maxLength={40} value={options.group} onChange={event => edit({ group: event.target.value })} /></label>
             <label>対象月<input type="month" required value={options.month} onChange={event => edit({ month: event.target.value })} /></label>
             {(["people", "minutes", "count"] as const).map((field, index) => <label key={field}>
-              {["人数", "1回の時間（分）", "月の回数"][index]}
+              {["人数", "時間（分）", "月の回数"][index]}
               <input type="number" required min={[1, 10, 1][index]} max={[100, 180, 12][index]} value={options[field]} onChange={event => edit({ [field]: Number(event.target.value) })} />
             </label>)}
             <label>今月の重点<select value={focus} onChange={event => {

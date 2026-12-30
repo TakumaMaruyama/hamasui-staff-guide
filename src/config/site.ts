@@ -1,9 +1,8 @@
+const name = process.env.NEXT_PUBLIC_SITE_NAME?.trim();
+
 export const siteConfig = {
-  name: process.env.NEXT_PUBLIC_SITE_NAME?.trim() || "はまスイ Staff Guide",
-  organization: "はまだスイミングスクール",
-  concept: "夢中と挑戦を、未来へ。",
-  description:
-    "すべての人に、夢中になれる水の世界と挑戦の場を。泳ぎを通した自己実現へつなげます。",
+  name: !name || name === "はまスイ Staff Guide" ? "はまスイ指導マニュアル" : name,
+  description: "はまだスイミングスクールの指導・安全対応・業務手順を確認できます。",
   safetyKeywords: ["安全", "緊急", "救命", "事故"],
   categoryIcons: {
     安全: "!",

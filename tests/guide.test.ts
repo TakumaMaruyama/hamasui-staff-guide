@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { describe, it, expect, vi } from "vitest";
 import type { GuideStore } from "@/src/lib/guide/notion";
-import { GuideService, RateLimited } from "@/src/lib/guide/service";
+import { GuideService, RateLimited, NotAttempted } from "@/src/lib/guide/service";
 import { history, report, BadInput, Expired, Unavailable, type Destination, type Entry } from "@/src/lib/guide/records";
 import { answerSearch } from "@/src/lib/guide/ai";
 import { officialSearch, safeText, safePassage, consultation, emergencySearch } from "@/src/lib/guide/search";
+import type { Plan, Feedback } from "@/src/lib/guide/menu";
 import type { ManualSnapshot } from "@/src/types/manual";
 
 export class MemoryStore implements GuideStore {
@@ -106,6 +107,110 @@ describe("公開範囲・再送・取り消し", () => {
     const limited = post();
     await expect(service.post(limited)).rejects.toThrow(RateLimited);
     expect(await service.post(limited)).toHaveProperty("undo");
+  });
+});
+
+describe("振り返りの自動共有", () => {
+  const plan: Plan = {
+    course: "初級", group: "水曜のクラス", month: "2026-08", minutes: 40, people: 8, count: 1, focus: "顔つけ",
+    rounds: [["開始確認", "顔つけ", "バタ足", "ラッコ", "重点の復習", "振り返り"].map(name => ({ name, category: "練習", minutes: 5, href: "" }))],
+  };
+  const feedback: Feedback = { round: 1, status: "実施", level: "難しい", scores: ["", "簡単", "難しい", "", "", ""], notes: ["", "", ""] };
+  const save = (service: GuideService, key: string, value = feedback, retry = false, retryPublication = false) =>
+    service.saveReflection(key, "plan-id", plan, value, retry, retryPublication);
+
+  it("メモなしでも評価を共有し、取消後もクラス記録を残して同じキーで復活させない", async () => {
+    const { service, store, restart, tick } = setup();
+    const key = randomUUID();
+    const [first] = await Promise.all([save(service, key), save(service, key)]);
+    expect(first.published).toBe(true);
+    expect(store.rows.class).toHaveLength(1);
+    const posts = await service.posts("");
+    expect(posts).toHaveLength(1);
+    expect(posts[0].body).toContain("顔つけ 簡単");
+    expect(posts[0].body).toContain("バタ足 難しい");
+    expect(posts[0].body).not.toMatch(/水曜|plan-id|2026/);
+    expect(posts[0].target).toBe("reflection");
+    await service.post({ ...post(), parent: posts[0].id });
+    tick(59_000);
+    await service.cancel({ ...first, key });
+    await expect(save(restart(), key, feedback, true)).rejects.toThrow(BadInput);
+    expect(await service.posts("")).toEqual([]);
+    expect(store.rows.class).toHaveLength(1);
+    expect(store.rows.class[0].state).toBe("保存");
+  });
+
+  it("全メモを省略せず掲載し、通常投稿の上限と内部の対象を保護する", async () => {
+    const { service } = setup();
+    const notes = ["あ".repeat(600), "い".repeat(600), "う".repeat(600)];
+    await save(service, randomUUID(), { ...feedback, notes });
+    const body = (await service.posts(""))[0].body;
+    for (const note of notes) expect(body).toContain(note);
+    await expect(service.post(post(body))).rejects.toThrow(BadInput);
+    await expect(service.post({ ...post(), target: "reflection" })).rejects.toThrow(BadInput);
+  });
+
+  it("公開だけが失敗したら同じキーで再試行し、両方を一度だけ保存する", async () => {
+    const { service, store, restart } = setup();
+    const key = randomUUID();
+    const create = store.create.getMockImplementation()!;
+    store.create.mockImplementationOnce(create).mockRejectedValueOnce({ status: 429 });
+    expect(await save(service, key)).toEqual({ published: false, retryPublication: true });
+    expect(store.rows.class).toHaveLength(1);
+    expect(await service.posts("")).toEqual([]);
+    expect((await save(restart(), key, feedback, true, true)).published).toBe(true);
+    expect((await save(restart(), key, feedback, true)).published).toBe(true);
+    expect(store.rows.class).toHaveLength(1);
+    expect(store.rows.public).toHaveLength(1);
+  });
+
+  it("クラスの照合に失敗したら作成前の失敗として同じキーでやり直せる", async () => {
+    const { service, store } = setup();
+    const key = randomUUID();
+    store.find.mockRejectedValueOnce({ status: 503 });
+    await expect(save(service, key)).rejects.toThrow(NotAttempted);
+    expect(store.create).not.toHaveBeenCalled();
+    expect((await save(service, key)).published).toBe(true);
+    expect(store.rows.class).toHaveLength(1);
+    expect(store.rows.public).toHaveLength(1);
+  });
+
+  it("公開側の照合に失敗したら保存済みの記録を使い、公開だけをやり直せる", async () => {
+    const { service, store, restart } = setup();
+    const key = randomUUID();
+    store.find.mockResolvedValueOnce(undefined).mockRejectedValueOnce({ status: 503 });
+    expect(await save(service, key)).toEqual({ published: false, retryPublication: true });
+    expect((await save(restart(), key, feedback, true, true)).published).toBe(true);
+    expect(store.rows.class).toHaveLength(1);
+    expect(store.rows.public).toHaveLength(1);
+  });
+
+  it("429の直後に照合が失敗しても、同じキーで再試行できる", async () => {
+    const { service, store } = setup();
+    const key = randomUUID();
+    store.create.mockRejectedValueOnce({ status: 429 });
+    store.find.mockResolvedValueOnce(undefined).mockRejectedValueOnce({ status: 503 });
+    await expect(save(service, key)).rejects.toThrow(RateLimited);
+    expect((await save(service, key)).published).toBe(true);
+    expect(store.rows.class).toHaveLength(1);
+    expect(store.rows.public).toHaveLength(1);
+    const other = randomUUID();
+    store.create.mockImplementationOnce(store.create.getMockImplementation()!).mockRejectedValueOnce({ status: 429 });
+    store.find.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined).mockRejectedValueOnce({ status: 503 });
+    expect(await save(service, other)).toEqual({ published: false, retryPublication: true });
+    expect((await save(service, other, feedback, true, true)).published).toBe(true);
+    expect(store.rows.class).toHaveLength(2);
+    expect(store.rows.public).toHaveLength(2);
+  });
+
+  it("応答の消失後は保存内容を照合し、未確認の書き込みを重ねない", async () => {
+    const { service, store, restart } = setup();
+    const key = randomUUID();
+    const create = store.create.getMockImplementation()!;
+    store.create.mockImplementationOnce(create).mockRejectedValueOnce(new Error());
+    expect(await save(service, key)).toEqual({ published: false, retryPublication: false });
+    expect(await save(restart(), key, feedback, true)).toEqual({ published: false, retryPublication: false });
+    expect(store.create).toHaveBeenCalledTimes(2);
   });
 });
 

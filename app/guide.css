@@ -16,11 +16,11 @@
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  padding: 8px 13px;
-  border: 1px solid var(--line-strong);
-  border-radius: 11px;
-  background: white;
-  color: var(--navy-800);
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--blue-700);
   font-size: .9rem;
   font-weight: 700;
   line-height: 1.4;
@@ -34,6 +34,8 @@
   border-color: var(--navy-800);
   font-size: 1rem;
   min-height: 50px;
+  padding-inline: 16px;
+  border-radius: 7px;
 }
 
 .guide-links a:last-child {
@@ -47,17 +49,14 @@
 }
 
 .guide-panel button[aria-pressed="true"] {
-  background: var(--blue-100);
   color: var(--navy-900);
   opacity: 1;
 }
 
 .guide-panel {
   margin: 18px 0;
-  padding: clamp(14px, 3vw, 24px);
-  background: white;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  padding: 0;
+  border: 0;
   overflow-wrap: anywhere;
   line-height: 1.65;
 }
@@ -70,7 +69,7 @@
 .guide-panel h2, .guide-panel h3 {
   color: var(--navy-900);
   font-weight: 800;
-  font-size: 1.1rem;
+  font-size: 1.25rem;
 }
 
 .guide-panel h3 { font-size: 1rem; }
@@ -99,12 +98,12 @@
 .guide-actions .guide-compose, .guide-actions .guide-history { margin: 0; }
 .guide-actions > :has(form), .guide-actions > details[open], .guide-actions > .guide-success { flex-basis: 100%; }
 .guide-item, .guide-round { padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--line); }
-.guide-meta strong { background: var(--blue-100); color: var(--navy-800); padding: 2px 8px; border-radius: 6px; }
+.guide-meta strong { color: var(--blue-700); }
 .guide-parent, .guide-history > a { display: block; margin-top: 10px; }
 .guide-success, .guide-notice, .guide-adjust {
   padding: 14px;
   background: var(--blue-50);
-  border-radius: var(--radius-md);
+  border-left: 3px solid var(--blue-600);
   margin-top: 10px;
 }
 
@@ -121,15 +120,132 @@
 .guide-panel .section-heading > a { font-size: .9rem; }
 
 @media (max-width: 440px) {
-  .home-priority-guides a { font-size: .78rem; padding-inline: 9px; }
-  .home-coaching-panel .guide-actions { justify-content: flex-end; }
-  .home-coaching-panel .section-heading > div:first-child { flex-shrink: 0; }
-  .home-coaching-panel .section-heading h2 { white-space: nowrap; font-size: 1.2rem; }
-  .home-coaching-panel .guide-actions a { font-size: .8rem; padding: 4px 6px; min-height: 35px; }
   .guide-panel .section-heading { flex-wrap: wrap; }
   .guide-panel .section-heading h2 { flex: 1; }
   .guide-actions { gap: 7px; }
-  .guide-actions > a, .guide-panel button, .guide-history summary { padding: 8px 10px; }
+  .guide-actions > a, .guide-panel button, .guide-history summary { padding: 8px 0; }
   .guide-round li { grid-template-columns: 2.8rem minmax(0,1fr) auto; gap: 6px; }
   .guide-panel .guide-score { font-size: .92rem; }
+  .guide-panel .guide-fields:has(input[type="number"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .guide-panel .guide-fields:has(input[type="number"]) label:not(:has(input[type="number"])) { grid-column: 1 / -1; }
+  .guide-panel .guide-fields:has(input[type="number"]) label:has(input[type="number"]) { font-size: .84rem; align-content: end; }
+  .guide-panel .guide-fields:has(input[type="number"]) input[type="number"] { padding-inline: 6px; }
+  .guide-panel[aria-label="アイデア図鑑"] .section-heading h2 { font-size: 1.07rem; }
+}
+
+.home-search .search-form, .standard-page .search-form {
+  padding: 0;
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+}
+.home-search .search-form label { position: absolute; clip-path: inset(100%); }
+.search-form .search-form__row { gap: 0; }
+.search-form input { border-radius: 8px 0 0 8px; background: white; }
+.search-form button { border-radius: 0 8px 8px 0; }
+.home-workspace .guide-panel { margin: 0; }
+.guide-panel .section-heading { margin-bottom: 2px; }
+.guide-panel .section-heading:has(form), .guide-panel .section-heading:has(.guide-success) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+.guide-panel .section-heading:has(form) > .guide-actions, .guide-panel .section-heading:has(.guide-success) > .guide-actions,
+.guide-panel .section-heading:has(form) .guide-compose { display: contents; }
+.guide-panel .section-heading .guide-compose form, .guide-panel .section-heading .guide-success { grid-column: 1 / -1; }
+.guide-panel .section-heading .guide-compose form { margin-top: 0; }
+.guide-panel .section-heading:has(form) .guide-compose > button { grid-row: 1; grid-column: 2; }
+.guide-panel .section-heading:has(form) .guide-actions > button:first-child { grid-row: 1; grid-column: 1; justify-self: end; }
+.guide-panel .section-heading:has(form) h2 { grid-row: 1; grid-column: 1; justify-self: start; }
+.guide-panel[aria-label="アイデア図鑑"] .section-heading { flex-wrap: wrap; }
+.guide-panel[aria-label="アイデア図鑑"] .section-heading h2 { flex-basis: 100%; }
+.guide-panel[aria-label="アイデア図鑑"] .section-heading:has(form) h2 { grid-column: 1 / -1; }
+.guide-panel[aria-label="アイデア図鑑"] .section-heading:has(form) .guide-actions > button:first-child,
+.guide-panel[aria-label="アイデア図鑑"] .section-heading:has(form) .guide-compose > button { grid-row: 2; }
+.guide-panel .section-heading .guide-actions { gap: 20px; }
+.guide-panel .section-heading button[aria-expanded] { color: var(--navy-900); }
+.guide-panel .section-heading button[aria-expanded]::before { content: ""; width: 12px; height: 12px; margin-right: 4px;
+  background: linear-gradient(var(--blue-700), var(--blue-700)) center / 100% 1.5px no-repeat,
+    linear-gradient(var(--blue-700), var(--blue-700)) center / 1.5px 100% no-repeat; }
+.guide-panel .section-heading button[aria-expanded="true"]::before { background-size: 100% 1.5px, 0 0; }
+.guide-panel .guide-item { margin-top: 0; padding: 14px 0 8px; }
+.guide-panel .guide-item > p { line-height: 1.7; }
+.guide-panel .guide-item .guide-actions { gap: 16px; }
+.guide-panel .guide-meta { gap: 10px; font-size: .84rem; }
+.guide-panel .guide-more { border-top: 1px solid var(--line); justify-content: space-between; padding-top: 8px; }
+.guide-panel .guide-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.guide-panel .guide-actions button, .guide-panel .guide-actions a { font-size: .88rem; }
+.guide-panel .guide-success, .guide-notice, .guide-adjust { background: var(--blue-50); }
+.guide-panel .guide-primary { padding-inline: 14px; }
+.guide-panel .guide-compose form { padding: 12px 0; }
+.guide-panel .guide-compose form > p { font-size: .9rem; }
+.guide-panel .guide-actions > .guide-compose:has(form) { flex: 1 1 100%; }
+.guide-history[open] { flex-basis: 100%; }
+.guide-history[open] > button { display: block; padding: 10px 0; text-align: left; }
+.guide-panel .guide-history summary::after { content: "＋"; margin-left: 6px; }
+.guide-panel .guide-history[open] summary::after { content: "−"; }
+.guide-panel .guide-item > button { min-height: 34px; }
+.guide-round .section-heading { align-items: center; margin-bottom: 12px; }
+.guide-round li { border-bottom: 1px solid var(--line); padding: 10px 0; align-items: center; }
+.guide-round li b { font-size: .95rem; }
+.guide-round li button { padding: 6px; }
+.guide-panel .guide-fields { margin-bottom: 8px; }
+.guide-panel .guide-score { border-bottom: 1px solid var(--line); padding-block: 6px; }
+.guide-panel .guide-score select { font-size: .9rem; }
+.guide-panel .guide-score + label:has(textarea) { margin-block-start: 14px; }
+.guide-panel .guide-notice { font-size: .9rem; }
+.guide-panel .guide-success { padding-block: 18px; }
+.guide-panel .guide-success > strong { margin: 0; }
+.guide-panel > label { margin-top: 18px; }
+.home-content .manual-preference-list, .home-content .field-command-panel {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.home-content .manual-preference-lists { margin-top: 0; }
+.home-content .field-action-card, .home-content .field-page-grid > a {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding-inline: 0;
+  background: transparent;
+  min-height: 50px;
+}
+.home-content .field-action-card { display: flex; gap: 6px; justify-content: space-between; }
+.home-content .field-action-card small { display: inline; margin-left: 6px; }
+.home-content .field-action-card strong { display: inline; }
+.home-content .field-action-card > span:last-child { display: none; }
+.home-content .field-action-grid { column-gap: 22px; }
+.home-content .field-command-panel h2, .home-content .home-section h2 { font-weight: 800; }
+.standard-page__header h1 { font-weight: 800; font-size: clamp(1.45rem, 5vw, 1.9rem); }
+.home-content .field-action-card:hover, .home-content .field-page-grid > a:hover { color: var(--blue-700); }
+.home-content .field-command-panel h2, .home-content .home-section h2 { font-size: 1.2rem; }
+.home-content .home-section { margin-top: 26px; }
+.home-content .home-section .section-heading { margin-bottom: 8px; }
+.home-content .field-page-grid { gap: 0; }
+.home-content .recent-list li a, .home-content .all-manuals-panel { box-shadow: none; }
+.home-content .all-manuals-panel { background: transparent; color: var(--navy-900); padding-inline: 0; }
+.home-content .all-manuals-panel h2 { font-size: 1.15rem; }
+.home-content .all-manuals-panel a { color: var(--blue-700); }
+.home-content .all-manuals-panel .eyebrow { display: none; }
+.home-content .all-manuals-panel > div { min-width: 0; }
+.home-content .all-manuals-panel a { background: transparent; padding-inline: 0; }
+.home-content .home-priority-guides a { padding-inline: 0; }
+.home-content .home-priority-guides { margin-top: 0; }
+
+@media (min-width: 860px) {
+  .home-content .home-search { margin-bottom: 30px; }
+  .home-content .home-workspace .guide-panel { padding-left: 32px; border-left: 1px solid var(--line); }
+  .home-content .home-workspace .manual-preference-lists { grid-template-columns: 1fr; }
+  .home-content .home-workspace { grid-template-rows: auto auto 1fr; }
+  .home-content .home-tools a { font-size: .95rem; }
+  .home-content .home-course-grid a { font-size: 1rem; }
+}
+@media (max-width: 420px) {
+  .home-tools a { font-size: .81rem; }
+  .home-course-grid a { font-size: .85rem; }
+  .home-course-grid a:last-child { font-size: .76rem; }
+  .guide-panel .guide-item .guide-actions { gap: 2px 14px; }
+  .guide-panel .guide-item .guide-actions :is(a, button) { font-size: .8rem; }
+  .home-content .field-action-card small { display: block; margin-left: 0; }
+  .home-content .field-action-grid { column-gap: 10px; }
 }

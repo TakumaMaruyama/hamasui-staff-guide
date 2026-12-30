@@ -25,7 +25,7 @@
 | --- | --- |
 | `NOTION_TOKEN` | Notion integrationのアクセストークン（サーバー専用） |
 | `NOTION_ROOT_PAGE_ID` | 取得を開始するNotionルートページID |
-| `NEXT_PUBLIC_SITE_NAME` | 画面に表示するサイト名 |
+| `NEXT_PUBLIC_SITE_NAME` | 画面に表示するサイト名（既定は「はまスイ指導マニュアル」） |
 
 対象のルートページIDはソースコードへ固定せず、環境ごとに`NOTION_ROOT_PAGE_ID`で設定してください。
 
@@ -42,7 +42,7 @@
 
 ```bash
 cp .env.example .env.local
-# .env.localへ3つの値を設定
+# .env.localへ公式マニュアルの接続情報を設定
 npm install
 npm run dev
 ```
@@ -71,7 +71,7 @@ git ls-files | rg '(^|/)\.env'
 ## Replitへの取り込みと起動
 
 1. ReplitでGitHubリポジトリをImportします。
-2. ReplitのSecretsまたは構成に、`.env.example`の3変数を登録します。`NOTION_TOKEN`は必ずSecretとして扱い、ソースコードや通常の環境変数ファイルへ貼り付けないでください。
+2. ReplitのSecretsに、`.env.example`の必要な変数を登録します。`NOTION_TOKEN`は必ずSecretとして扱い、ソースコードや通常の環境変数ファイルへ貼り付けないでください。
 3. Node.js環境で依存関係をインストールし、Build commandを`npm run build`、Run commandを`npm run start`にします。
 4. DeploymentのVisibilityを**Password protected**にし、スタッフ共通のパスワードを設定します。アプリ独自のログイン機能はなく、公開環境のアクセス制御はReplitのReplShieldへ委ねます。Publicへ変更するとアプリ側では閲覧を拒否できません。
 5. 本番運用は再起動・スケールでメモリキャッシュが消えるため、常時稼働できる**Reserved VM（推奨）**を使用します。

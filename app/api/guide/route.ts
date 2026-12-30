@@ -3,7 +3,7 @@ import { loadManualSnapshot } from "@/src/lib/manuals/server";
 import { getManualRepository } from "@/src/lib/notion";
 import { guideService } from "@/src/lib/guide/config";
 import { BadInput, cleanText, Expired, Unavailable } from "@/src/lib/guide/records";
-import { nonce, RateLimited } from "@/src/lib/guide/service";
+import { nonce, RateLimited, NotAttempted } from "@/src/lib/guide/service";
 import { ask, answerSearch } from "@/src/lib/guide/ai";
 import { buildPlan, eligibleIdeas, feedback, propose, replaceExercise, savedPlans, settings, validPlan, type Plan } from "@/src/lib/guide/menu";
 
@@ -94,13 +94,19 @@ async function handle(input: Record<string, unknown>) {
       const id = await service.saveClass(input.key, "案", plan.course + "/" + plan.group + "/" + plan.month, "", JSON.stringify(plan), input.retry === true);
       return { id };
     }
-    case "feedback": {
+    case "save-reflection": {
       const id = cleanText(input.id, 64);
-      const record = (await plans()).find(item => item.id === id);
+      let records;
+      try {
+        records = await plans();
+      } catch (error) {
+        if (input.retry !== true) throw new NotAttempted();
+        throw error;
+      }
+      const record = records.find(item => item.id === id);
       if (!record || input.course !== record.plan.course || input.group !== record.plan.group || input.month !== record.plan.month) throw new BadInput();
       const value = feedback(input, record.plan);
-      await service.saveClass(input.key, "振り返り", record.plan.course + "/" + record.plan.group + "/" + record.plan.month, id, JSON.stringify(value), input.retry === true);
-      return { ok: true };
+      return service.saveReflection(nonce(input.key), id, record.plan, value, input.retry === true, input.retryPublication === true);
     }
     default:
       throw new BadInput();
@@ -123,6 +129,9 @@ export async function POST(request: Request) {
     }
     if (error instanceof RateLimited) {
       return Response.json({ error: "保存先が混み合っています。少し待って再送してください。" }, { status: 429 });
+    }
+    if (error instanceof NotAttempted) {
+      return Response.json({ retryable: true, error: "保存先に接続できません。時間をおいて再試行してください。" }, { status: 503 });
     }
     if (error instanceof Expired) {
       return Response.json({ error: "取り消し期限を過ぎました。" }, { status: 409 });

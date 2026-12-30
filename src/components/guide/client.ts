@@ -9,7 +9,7 @@ export async function send<T>(action: string, data: Record<string, unknown> = {}
   });
   const result = await response.json();
   if (!response.ok) {
-    if (response.status === 429) throw new RateLimited(result.error);
+    if (response.status === 429 || result.retryable === true) throw new RateLimited(result.error);
     throw new Error(result.error);
   }
   return result;

@@ -1,0 +1,134 @@
+.guide-icon {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  position: relative;
+  color: currentColor;
+}
+
+.guide-icon::before, .guide-icon::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.guide-icon--calendar::before {
+  inset: 3px 1px 1px;
+  border: 1.8px solid;
+  border-radius: 3px;
+  background: linear-gradient(currentColor, currentColor) center 4px / 100% 1.6px no-repeat;
+}
+.guide-icon--calendar::after {
+  inset: 1px 5px auto;
+  height: 5px;
+  border-inline: 2px solid;
+}
+.guide-icon--memo::before {
+  inset: 1px 3px 1px 2px;
+  border: 1.8px solid;
+  border-radius: 2px;
+}
+.guide-icon--memo::after {
+  inset: 6px 7px auto 6px;
+  height: 6px;
+  border-block: 1.8px solid;
+}
+.guide-icon--safety::before {
+  inset: 1px;
+  border: 1.8px solid;
+  border-radius: 50%;
+}
+.guide-icon--safety::after {
+  inset: 5px;
+  background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat;
+}
+.guide-icon--search::before {
+  inset: 1px 5px 5px 1px;
+  border: 1.8px solid;
+  border-radius: 50%;
+}
+.guide-icon--search::after {
+  width: 8px;
+  height: 2px;
+  right: 0;
+  bottom: 4px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.guide-icon--home::before {
+  inset: 2px 3px auto;
+  height: 14px;
+  border-top: 1.8px solid;
+  border-left: 1.8px solid;
+  transform: rotate(45deg);
+}
+.guide-icon--home::after {
+  inset: 9px 3px 1px;
+  border: 1.8px solid;
+  border-top: 0;
+  border-radius: 0 0 2px 2px;
+}
+.guide-icon--manuals::before {
+  inset: 2px 1px;
+  border: 1.8px solid;
+  border-radius: 2px;
+  background: linear-gradient(currentColor, currentColor) center / 1.6px 100% no-repeat;
+}
+.guide-icon--coaching::before {
+  left: 1px;
+  top: 5px;
+  width: 18px;
+  height: 9px;
+  border: 1.8px solid;
+  border-radius: 6px;
+  background: linear-gradient(currentColor, currentColor) center / 1.6px 100% no-repeat;
+}
+.guide-icon--coaching::after {
+  inset: 0 4px auto;
+  height: 9px;
+  border-top: 1.8px solid;
+  border-radius: 50%;
+}
+.mobile-nav a {
+  gap: 5px;
+  flex-direction: column;
+  color: #506677;
+}
+.mobile-nav a[aria-current="page"] { color: var(--blue-700); background: #f4fcfd; }
+.mobile-nav a span:last-child { font-size: .78rem; font-weight: 700; line-height: 1.2; }
+
+.home-tools {
+  background: transparent;
+  gap: 8px;
+  border: 0;
+}
+.home-tools a {
+  gap: 6px;
+  background: transparent;
+}
+.home-tools a:hover { text-decoration: underline; background: transparent; }
+.home-coaching-panel h2 { font-weight: 800; }
+.home-content .home-priority-guides { margin-top: 8px; }
+.home-priority-guides a { font-size: .9rem; }
+.home-workspace .field-command-panel { grid-column: 1; margin-top: 0; }
+.home-content .home-workspace .guide-panel { grid-row: 1 / span 3; }
+
+@media (max-width: 859px) {
+  .home-tools a { flex-direction: column; min-height: 60px; }
+  .home-coaching-panel { margin-top: 12px; }
+  .home-priority-guides { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .home-priority-guides a { font-size: clamp(.72rem, 3.3vw, .9rem); min-height: 42px; border: 0; }
+  .home-priority-guides a::after { content: ""; }
+  .home-workspace .field-command-panel { grid-column: auto; }
+  .home-content .home-workspace .guide-panel { grid-row: auto; }
+  .home-workspace { gap: 10px; }
+}
+@media (max-width: 360px) {
+  .home-priority-guides { gap: 4px; }
+  .home-priority-guides a { font-size: .71rem; }
+  .home-tools a { font-size: .76rem; }
+  .home-course-grid a:last-child { font-size: .72rem; }
+  .home-search input { padding-inline: 8px; font-size: .93rem; }
+}

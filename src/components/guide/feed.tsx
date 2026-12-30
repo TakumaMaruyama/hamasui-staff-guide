@@ -14,21 +14,26 @@ export function LessonLinks() {
   </nav>;
 }
 
-function Item({ item, posts, refresh }: { item: Post; posts: Post[]; refresh: () => void }) {
+function Item({ item, posts, refresh, ideas }: { item: Post; posts: Post[]; refresh: () => void; ideas: boolean }) {
   const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
+  const long = item.body.length > 180 || item.body.split("\n").length > 5;
   const count = posts.filter(row => row.parent === item.id).length;
   const root = item.parent ? posts.find(row => row.id === item.parent) : undefined;
   const topic = "/ideas?topic=" + encodeURIComponent(item.parent || item.id);
   const when = new Date(item.created).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
   return <article id={item.id} className="guide-item">
     <div className="guide-meta">
-      <strong>{item.kind === "投稿" && item.target === "ideas" ? "アイデア" : item.kind}</strong>
-      <time dateTime={item.created}>{when}</time>
-      {item.target && item.target !== "ideas" && <Link href={item.target === "monthly" ? "/monthly" : "/manual/" + encodeURIComponent(item.target)}>対象ページ</Link>}
+      <strong>{item.kind === "投稿" && item.target === "ideas" ? "アイデア" : item.kind === "投稿" && item.target === "reflection" ? "振り返り" : item.kind}</strong>
+      {item.target !== "reflection" && <time dateTime={item.created}>{when}</time>}
+      {item.target && item.target !== "ideas" && item.target !== "reflection" && <Link href={item.target === "monthly" ? "/monthly" : "/manual/" + encodeURIComponent(item.target)}>対象ページ</Link>}
     </div>
-    {root && <Link href={topic} className="guide-parent">元の投稿 {root.body}</Link>}
-    <p>{item.body}</p>
+    {root && <Link href={topic} className="guide-parent">元の投稿を見る</Link>}
+    <p className={long && !expanded ? "guide-preview" : undefined}>{item.body}</p>
+    {long && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? "閉じる" : "全文を読む"}
+    </button>}
     {item.kind !== "改訂" && <div className="guide-actions">
       <button type="button" aria-pressed={item.liked} disabled={busy || item.liked} onClick={async () => {
         setBusy(true);
@@ -39,7 +44,7 @@ function Item({ item, posts, refresh }: { item: Post; posts: Post[]; refresh: ()
         finally { setBusy(false); }
       }}>参考になった {item.reactions}件</button>
       {!item.parent && <Link href={topic}>返信 {count}件</Link>}
-      {!item.parent && item.target === "ideas" && <Link href={"/monthly?idea=" + encodeURIComponent(item.id)}>月間案の候補にする</Link>}
+      {ideas && !item.parent && item.target === "ideas" && <Link href={"/monthly?idea=" + encodeURIComponent(item.id)}>月間案の候補にする</Link>}
       <Composer parent={item.parent || item.id} onChange={refresh} />
     </div>}
     {error && <p role="alert">{error}</p>}
@@ -92,15 +97,17 @@ export function Feed({ topic, query, ideas = false }: { topic?: string; query?: 
   return <section id={!ideas && !query ? "latest" : undefined} className="guide-panel" aria-label={query ? "スタッフの実践例" : ideas ? "アイデア図鑑" : "新着"}>
     <div className="section-heading">
       <h2>{query ? "スタッフの実践例" : ideas ? "そのアイデア、いただきます！" : "新着"}</h2>
-      <button type="button" onClick={refresh}>更新</button>
+      <div className="guide-actions">
+        <button type="button" onClick={refresh}>更新</button>
+        {!topic && <Composer target={ideas ? "ideas" : ""} onChange={refresh} />}
+      </div>
     </div>
     {query && <small>スタッフの工夫や体験です。公式の手順は上のマニュアルで確認してください。</small>}
-    {!query && !ideas && <div className="guide-actions"><Link href="/ideas">そのアイデア、いただきます！</Link><History posts={posts} /></div>}
     {ideas && !topic && <label>声かけや練習を探す<input type="search" value={filter} onChange={event => setFilter(event.target.value)} /></label>}
     {topic && <Link href="/ideas">図鑑に戻る</Link>}
-    {!topic && <Composer target={ideas ? "ideas" : ""} onChange={refresh} />}
     {error ? <p role="status">{error}</p> : !rows ? <p>読み込み中…</p> : !results.length ?
       <p>{topic ? "この話題は公開されていません。" : query ? "該当する実践例はありません。" : "まだ投稿はありません。"}</p> :
-      results.map(item => <Item key={item.id} item={item} posts={posts} refresh={refresh} />)}
+      results.map(item => <Item key={item.id} item={item} posts={posts} refresh={refresh} ideas={ideas} />)}
+    {!query && !ideas && <div className="guide-actions guide-more"><Link href="/ideas">そのアイデア、いただきます！</Link><History posts={posts} /></div>}
   </section>;
 }

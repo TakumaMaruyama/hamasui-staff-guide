@@ -11,13 +11,8 @@ export function SiteHeader() {
     <header className="site-header">
       <div className="site-header__inner">
         <Link className="site-brand" href="/" aria-label={`${siteConfig.name} ホーム`}>
-          <span className="site-brand__mark" aria-hidden="true">
-            水
-          </span>
-          <span>
-            <small>はまスイ</small>
-            <strong>{siteConfig.name.replace("はまスイ ", "")}</strong>
-          </span>
+          <span className="site-brand__mark" aria-hidden="true"><i /><i /><i /></span>
+          {pathname === "/" ? <h1>{siteConfig.name}</h1> : <strong>{siteConfig.name}</strong>}
         </Link>
 
         <nav className="desktop-nav" aria-label="メインナビゲーション">

@@ -41,7 +41,7 @@ export function report(entries: Entry[], since: number, until: number) {
 export function history(entries: Entry[], month: string) {
   const rows = visible(entries).filter(row => monthOf(row.created) === month);
   return {
-    ideas: rows.filter(row => row.kind === "投稿"),
+    ideas: rows.filter(row => row.kind === "投稿" && row.target !== "reflection"),
     revisions: rows.filter(row => row.kind === "改訂"),
     examples: rows.filter(row => row.kind === "投稿" && row.target === "ideas"),
   };
