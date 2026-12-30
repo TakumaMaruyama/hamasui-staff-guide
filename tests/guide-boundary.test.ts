@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/guide/route";
 import { guideService } from "@/src/lib/guide/config";
 import * as config from "@/src/lib/guide/config";
 import { GuideService } from "@/src/lib/guide/service";
-import { Unavailable } from "@/src/lib/guide/records";
-import { NotionGuideStore } from "@/src/lib/guide/notion";
+import { Unavailable, type Entry } from "@/src/lib/guide/records";
+import { NotionGuideStore, type GuideStore } from "@/src/lib/guide/notion";
 
 vi.mock("@/src/lib/manuals/server", () => ({ loadManualSnapshot: vi.fn() }));
 
@@ -47,6 +48,39 @@ describe("スタッフAPIの境界", () => {
     expect(await first.json()).toMatchObject({ retryable: true });
     expect((await write("save-reflection")).status).toBe(400);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("同月・同クラスの1回分と4回分を別IDで保存し、署名済みの日付の変更は拒否する", async () => {
+    const store = new NotionGuideStore("fixture", { public: "public", private: "private", class: "class" });
+    const rows: Entry[] = [];
+    const memory: GuideStore = store;
+    vi.spyOn(memory, "find").mockImplementation(async (_, id) => rows.find(row => row.id === id));
+    vi.spyOn(store, "create").mockImplementation(async (_, row) => { rows.push(row); return row; });
+    vi.spyOn(store, "list").mockImplementation(async () => rows);
+    const service = new GuideService(store, "fixture");
+    vi.spyOn(config, "guideService").mockReturnValue(service);
+    const submit = (body: Record<string, unknown>) => POST(new Request(url, {
+      method: "POST", headers: { "content-type": "application/json", origin: "https://staff.example" },
+      body: JSON.stringify(body),
+    }));
+    const round = ["準備", "キック", "呼吸", "姿勢", "復習", "記録"].map((name, i) => ({
+      name, category: name, minutes: 5, href: "", focus: i === 3,
+    }));
+    const base = { course: "初級", group: "水曜18時", month: "2026-11", people: 8, minutes: 30, focus: "" };
+    const one = { ...base, count: 1, date: "2026-11-25", rounds: [round] };
+    const four = { ...base, count: 4, rounds: [round, round, round, round] };
+    const write = (plan: object) => ({ action: "save", key: randomUUID(), plan, signature: service.signPlan(plan) });
+    const first = write(one);
+    expect((await submit({ ...first, plan: { ...one, date: "2026-11-18" } })).status).toBe(400);
+    expect((await submit({ ...base, action: "draft", count: 1 })).status).toBe(400);
+    expect((await submit({ ...base, action: "draft", count: 3 })).status).toBe(400);
+    const response = await Promise.all([submit(first), submit(write(four))]);
+    expect(response.map(result => result.status)).toEqual([200, 200]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].target).toBe(rows[1].target);
+    expect(rows[0].id).not.toBe(rows[1].id);
+    const plans = (await (await submit({ action: "plans" })).json()).plans;
+    expect(plans.map((item: { plan: object }) => item.plan)).toEqual(expect.arrayContaining([one, four]));
   });
 
   it("同一のリアクションは時刻差を許容し、状態が食い違うときは隠す", async () => {

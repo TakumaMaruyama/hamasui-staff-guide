@@ -104,7 +104,7 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
         </nav>
       ) : null}
 
-      <div className="guide-panel"><Composer target={page.slug} /></div>
+      <div className="guide-panel"><Composer target={page.slug} articleTitle={page.title} /></div>
       <div className="manual-footer-actions">
         <SyncButton />
       </div>

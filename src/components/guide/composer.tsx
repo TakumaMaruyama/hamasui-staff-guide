@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { send, errorText, RateLimited } from "./client";
 
 export type Receipt = { remaining: number; undo: string; id?: string };
-export function Composer({ target = "", parent, onChange }: {
-  target?: string; parent?: string; onChange?: () => void;
+export function Composer({ target = "", parent, articleTitle, onChange }: {
+  target?: string; parent?: string; articleTitle?: string; onChange?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
@@ -59,32 +59,33 @@ export function Composer({ target = "", parent, onChange }: {
     }
   }
   if (receipt) return <div className="guide-success" role="status">
-    <strong>{isPrivate ? "丸山さんだけに送りました。" : "匿名で新着に投稿しました。"}</strong>
+    <strong>{isPrivate ? "匿名で管理者だけに送りました。" : "匿名で新着に投稿しました。"}</strong>
     {remaining > 0 && <button type="button" disabled={busy} onClick={() => submit(true)}>取り消す（残り{remaining}秒）</button>}
     {error && <p>{error}</p>}
     {!remaining && <button type="button" onClick={() => {
-      setReceipt(undefined); setBody(""); setOpen(false); setPrivate(false); key.current = "";
+      setReceipt(undefined); setBody(""); setOpen(false); setPrivate(false); key.current = ""; setError("");
     }}>閉じる</button>}
   </div>;
   return <div className="guide-compose">
     <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setError(""); }}>
-      {parent ? "試した結果を返信" : target === "ideas" ? "アイデアを投稿" : "要望を送る"}
+      {parent ? "試した結果を返信" : "アイデア・要望を送る"}
     </button>
     {open && <form onSubmit={event => { event.preventDefault(); void submit(false); }}>
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy} className="guide-options">
         <legend>送信先</legend>
-        <label><input type="radio" checked={!isPrivate} onChange={() => { setPrivate(false); key.current = ""; }} />スタッフ全員</label>
-        <label><input type="radio" checked={isPrivate} onChange={() => { setPrivate(true); key.current = ""; }} />丸山さんだけに送る</label>
+        <label><input type="radio" name="destination" checked={!isPrivate} onChange={() => { setPrivate(false); key.current = ""; setError(""); }} />スタッフ全員に送る（匿名）</label>
+        <label><input type="radio" name="destination" checked={isPrivate} onChange={() => { setPrivate(true); key.current = ""; setError(""); }} />管理者だけに送る（匿名）</label>
       </fieldset>
+      {articleTitle && <p className="guide-notice">対象記事 {articleTitle}</p>}
       <label>{parent ? "試した結果や工夫" : "気づいたことや工夫"}
         <textarea value={body} required maxLength={1200} disabled={busy} onChange={event => {
-          setBody(event.target.value); key.current = "";
+          setBody(event.target.value); key.current = ""; setError("");
         }} />
       </label>
       <small>氏名や個人が特定できる情報は書かないでください。</small>
-      <p>{isPrivate ? "丸山さんだけが読みます。個別の返信はありません。" : "送信直後にスタッフ全員へ公開されます。"}送信後60秒間はこの画面で取り消せます。</p>
+      <p>{isPrivate ? "管理者だけが読みます。個別の返信はありません。" : "送信直後にスタッフ全員へ公開されます。"}送信後60秒間はこの画面で取り消せます。</p>
       <button className="guide-primary" disabled={busy || !body.trim()}>
-        {busy ? "送信中…" : isPrivate ? "丸山さんだけに送信" : "匿名で新着に投稿"}
+        {busy ? "送信中…" : isPrivate ? "管理者だけに送る（匿名）" : "スタッフ全員に送る（匿名）"}
       </button>
     </form>}
     {error && <p role="status">{error}</p>}

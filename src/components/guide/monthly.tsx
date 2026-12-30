@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { choices, courses, defaults, focusOptions, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
-import { monthOf } from "@/src/lib/guide/records";
+import { choices, courses, defaults, focusOptions, planLabel, todayJst, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
+import { ClassName } from "./class-name";
 import { send, errorText, RateLimited } from "./client";
 import { Composer } from "./composer";
 
@@ -13,16 +13,22 @@ type Change = { round: number; index: number; condition: string; candidate?: Dra
 
 export function Monthly({ course, idea }: { course: Course; idea?: string }) {
   const [records, setRecords] = useState<SavedPlan[]>([]);
+  const [date, setDate] = useState(todayJst);
+  const [month, setMonth] = useState(() => date.slice(0, 7));
+  const [peopleEdited, setPeopleEdited] = useState(false);
   const [options, setOptions] = useState<Settings>({
-    course, ...defaults(course), group: "", focus: "", month: monthOf(new Date().toISOString()),
+    course, ...defaults(course), group: "", focus: "", month,
   });
   const [focus, setFocus] = useState("");
+  const [customFocus, setCustomFocus] = useState("");
   const [drafts, setDrafts] = useState<DraftResult>();
   const [current, setCurrent] = useState<Draft>();
   const [change, setChange] = useState<Change>();
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const resultRef = useRef<HTMLElement>(null);
+  const savedRef = useRef<HTMLDivElement>(null);
   const key = useRef("");
   const running = useRef(false);
 
@@ -33,6 +39,14 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
     }).catch(error => { if (active) setError(errorText(error)); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (current) resultRef.current?.focus();
+  }, [current]);
+
+  useEffect(() => {
+    if (saved && current?.signature) savedRef.current?.focus();
+  }, [saved, current]);
 
   function edit(update: Partial<Settings>) {
     setOptions({ ...options, ...update });
@@ -69,13 +83,13 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
   return <>
     <section className="guide-panel">
       {!!records.length && <details className="guide-history">
-        <summary>保存した月間案を開く</summary>
+        <summary>保存したメニューを開く</summary>
         {records.map(({ id, plan }, index) => <button type="button" key={id} disabled={busy} onClick={() => {
           const draft = { plan, signature: "" };
           select(draft);
           setDrafts({ draft });
           setSaved(id);
-        }}>{plan.course} ・ {plan.group} ・ {plan.month} ・ 版 {records.length - index}</button>)}
+        }}>{planLabel(plan)} <span className="guide-version">版{records.length - index}</span></button>)}
       </details>}
       {idea && <p><Link href={"/ideas?topic=" + encodeURIComponent(idea)}>選んだアイデアを確認</Link> ・ 公式の練習に合う場合に案へ取り入れます。</p>}
       <form onSubmit={event => {
@@ -88,38 +102,60 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
       }}>
         <fieldset disabled={busy}>
           <legend>レッスンの条件</legend>
+          <fieldset className="guide-options">
+            <legend>作成する回数</legend>
+            {[4, 1].map(count => <label key={count}>
+              <input type="radio" name="count" checked={options.count === count} onChange={() => edit({
+                count, date: count === 1 ? date : undefined, month: count === 1 ? date.slice(0, 7) : month,
+              })} />
+              {count}回分
+            </label>)}
+          </fieldset>
           <div className="guide-fields">
             <label>コース<select value={options.course} onChange={event => {
               const course = event.target.value as Course;
               setFocus("");
-              edit({ course, ...defaults(course), focus: "" });
+              edit({ course, people: peopleEdited ? options.people : defaults(course).people, focus: "" });
             }}>{courses.map(course => <option key={course}>{course}</option>)}</select></label>
-            <label>クラス名<input placeholder="例：水曜 16時" maxLength={40} value={options.group} onChange={event => edit({ group: event.target.value })} /></label>
-            <label>対象月<input type="month" required value={options.month} onChange={event => edit({ month: event.target.value })} /></label>
-            {(["people", "minutes", "count"] as const).map((field, index) => <label key={field}>
-              {["人数", "時間（分）", "月の回数"][index]}
-              <input type="number" required min={[1, 10, 1][index]} max={[100, 180, 12][index]} value={options[field]} onChange={event => edit({ [field]: Number(event.target.value) })} />
-            </label>)}
-            <label>今月の重点<select value={focus} onChange={event => {
+            <ClassName onChange={group => edit({ group })} />
+            {options.count === 1 ?
+              <label>日付<input type="date" required min="2000-01-01" max="2099-12-31" value={date} onChange={event => {
+                setDate(event.target.value);
+                edit({ date: event.target.value, month: event.target.value.slice(0, 7) });
+              }} /></label> :
+              <label>対象月<input type="month" required min="2000-01" max="2099-12" value={month} onChange={event => {
+                setMonth(event.target.value);
+                edit({ month: event.target.value });
+              }} /></label>}
+            <label>人数<input type="number" required min={1} max={100} value={options.people || ""} onChange={event => {
+              setPeopleEdited(true);
+              edit({ people: Number(event.target.value) });
+            }} /></label>
+            <label>時間（分）<input type="number" required min={10} max={180} value={options.minutes || ""}
+              onChange={event => edit({ minutes: Number(event.target.value) })} /></label>
+            <label>重点<select value={focus} onChange={event => {
               setFocus(event.target.value);
-              edit({ focus: event.target.value === "その他" ? "" : event.target.value });
+              edit({ focus: event.target.value === "その他" ? customFocus : event.target.value });
             }}>
               <option value="">おまかせ</option>
               {focusOptions[options.course].map(item => <option key={item}>{item}</option>)}
               <option>その他</option>
             </select></label>
-            {focus === "その他" && <label>重点を入力<input value={options.focus} required maxLength={80} onChange={event => edit({ focus: event.target.value })} /></label>}
+            {focus === "その他" && <label>重点を入力<input value={customFocus} required maxLength={80} pattern=".*\S.*" onChange={event => {
+              setCustomFocus(event.target.value);
+              edit({ focus: event.target.value });
+            }} /></label>}
           </div>
         </fieldset>
-        <small>クラス名を入れると前月の振り返りを使えます。試作にはコースだけで十分です。</small>
-        <button className="guide-primary" disabled={busy}>{busy ? "確認中…" : "月間案を作る"}</button>
+        <small>クラス名を選ぶと、前月の振り返りを活用できます。保存にはクラス名が必要です。</small>
+        <button className="guide-primary" disabled={busy}>{busy ? "確認中…" : "メニューを作る"}</button>
+        {error && !current && <p role="alert">{error}</p>}
       </form>
       <Composer target="monthly" />
     </section>
-    {error && <p role="alert" className="guide-notice">{error}</p>}
-    {drafts && current && plan && <section className="guide-panel">
-      <h2>{plan.month} ・ {plan.course} {plan.group}</h2>
-      <p>{plan.people}人 ・ 各回{plan.minutes}分 ・ 月{plan.count}回</p>
+    {drafts && current && plan && <section className="guide-panel" ref={resultRef} tabIndex={-1}>
+      <h2>{planLabel(plan)}</h2>
+      <p>{plan.people}人 ・ 各回{plan.minutes}分</p>
       {drafts.trendError && <p>前月の分析を利用できません。通常案を表示しています。</p>}
       {drafts.proposal && drafts.adjusted && <aside className="guide-notice">
         <h3>前月の振り返りから</h3>
@@ -133,8 +169,8 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
       <p>{plan.reason ? "前月の提案を反映中" : "通常案"} ・ 重点 {plan.focus || plan.rounds[0][3].name}</p>
       {plan.rounds.map((row, i) => <section className="guide-round" key={i}>
         <div className="section-heading">
-          <h3>第{i + 1}回 ・ {plan.minutes}分</h3>
-          {saved ? <Link href={"/reflection?plan=" + saved + "&round=" + (i + 1)}>この回を振り返る</Link> :
+          <h3>{plan.count === 1 ? "練習内容" : "第" + (i + 1) + "回"} ・ {plan.minutes}分</h3>
+          {saved ? <Link href={"/reflection?plan=" + saved + (plan.count === 1 ? "" : "&round=" + (i + 1))}>{plan.count === 1 ? "振り返る" : "この回を振り返る"}</Link> :
             <small>保存後に振り返れます</small>}
         </div>
         <ol>{row.map((exercise, j) => <li key={j}>
@@ -171,13 +207,18 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
         </li>)}</ol>
       </section>)}
       {!plan.group && <p>クラス名を入力し、案を作り直すと保存できます。</p>}
-      {saved ? <p role="status">クラスの月間案を保存しました。</p> :
+      {saved ? <div className="guide-success" role="status" ref={savedRef} tabIndex={-1}>
+        <strong>{current.signature ? "メニューを保存しました。" : "保存済みのメニューです。"}</strong>
+        {plan.count === 1 && <Link href={"/reflection?plan=" + saved}>振り返りを入力する</Link>}
+      </div> :
         <button className="guide-primary" disabled={!plan.group || busy} type="button" onClick={() => run(async () => {
           const retry = Boolean(key.current);
           key.current ||= crypto.randomUUID();
-          setSaved((await send<{ id: string }>("save", { ...current, key: key.current, retry })).id);
-        })}>月間案を保存</button>}
-      {error && <p role="alert">{error}</p>}
+          const { id } = await send<{ id: string }>("save", { ...current, key: key.current, retry });
+          setSaved(id);
+          setRecords(items => [{ id, plan, feedback: [] }, ...items.filter(item => item.id !== id)]);
+        })}>メニューを保存</button>}
+      {error && !change && <p role="alert">{error}</p>}
     </section>}
   </>;
 }

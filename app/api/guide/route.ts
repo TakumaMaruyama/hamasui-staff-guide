@@ -65,6 +65,7 @@ async function handle(input: Record<string, unknown>) {
     }
     case "draft": {
       const options = settings(input);
+      if (options.count !== 4 && !options.date) throw new BadInput();
       const snapshot = await manual();
       const idea = input.idea ? eligibleIdeas(await service.posts(""), Date.now()).find(item => item.id === input.idea) : undefined;
       if (input.idea && !idea) throw new Unavailable("この練習例は利用できません。公開後60秒以上経った例をお選びください。");

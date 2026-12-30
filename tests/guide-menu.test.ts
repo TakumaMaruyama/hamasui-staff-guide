@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ManualPage, ManualSnapshot } from "@/src/types/manual";
-import { buildPlan, courses, defaults, directFeedback, directTarget, directRecords, feedback, focusOptions, propose, replaceExercise, savedPlans, validPlan, type Plan } from "@/src/lib/guide/menu";
+import { buildPlan, courses, defaults, directFeedback, directTarget, directRecords, feedback, focusOptions, planLabel, propose, reflectionText, replaceExercise, savedPlans, settings as readSettings, todayJst, validPlan, type Plan } from "@/src/lib/guide/menu";
 import { BadInput, Unavailable, type Entry } from "@/src/lib/guide/records";
 
 function page(title: string, parentId?: string): ManualPage {
@@ -98,6 +98,68 @@ describe("月間案と振り返り", () => {
     expect(JSON.stringify(saved[0].feedback[0])).toBe(JSON.stringify(review));
     expect(saved[1].feedback).toEqual([]);
     expect(() => feedback({ ...review, round: 5 }, plan)).toThrow(BadInput);
+  });
+
+  it("1回分の日付は日本時間の当日を基準に実在日と対象月を照合する", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-30T15:00:00Z"));
+    try {
+      expect(todayJst()).toBe("2026-12-01");
+    } finally {
+      now.mockRestore();
+    }
+    const input = { ...settings, count: 1, month: "2024-02", date: "2024-02-29" };
+    const single = validPlan(buildPlan(readSettings(input), snapshot));
+    expect(single.date).toBe("2024-02-29");
+    expect(planLabel(single)).toContain("2024年2月29日 ・ 1回分");
+    for (const change of [{ date: "2024-02-30" }, { date: "2024-03-01" }, { date: null }, { count: 4 }]) {
+      expect(() => readSettings({ ...input, ...change })).toThrow(BadInput);
+    }
+    for (let count = 1; count <= 12; count++) {
+      const legacy = validPlan(buildPlan({ ...settings, count }, snapshot));
+      expect(legacy.rounds).toHaveLength(count);
+      expect(planLabel(legacy)).toContain("2026年9月 ・ " + count + "回分");
+    }
+  });
+
+  it("新旧の振り返りを同時に読み、実施状況を補わず翌月に活用する", async () => {
+    const single = buildPlan({ ...settings, count: 1, month: "2026-08", date: "2026-08-26" }, snapshot);
+    const old = buildPlan({ ...settings, count: 12, month: "2026-08" }, snapshot);
+    const notes = ["短く区切った", "見本を見せた", "声かけを工夫"];
+    const value = { level: "難しい", notes, round: 1, scores: ["", "簡単", "", "", "", ""] };
+    const legacy = { ...value, round: 12, status: "一部実施" };
+    const base = { state: "保存", target: "中級/水曜/2026-08", created: snapshot.syncedAt } as const;
+    const rows: Entry[] = [
+      { ...base, id: "one", parent: "", kind: "案", body: JSON.stringify(single) },
+      { ...base, id: "old", parent: "", kind: "案", body: JSON.stringify(old) },
+      { ...base, id: "new-note", parent: "one", kind: "振り返り", body: JSON.stringify(value) },
+      { ...base, id: "old-note", parent: "old", kind: "振り返り", body: JSON.stringify(legacy) },
+    ];
+    const original = JSON.stringify(rows);
+    const saved = savedPlans(rows);
+    expect(saved[0].feedback[0]).toEqual(value);
+    expect(saved[0].feedback[0]).not.toHaveProperty("status");
+    expect(saved[1].feedback[0]).toEqual(legacy);
+    expect(JSON.stringify(rows)).toBe(original);
+    const direct = directFeedback({ ...settings, date: "2026-08-26", level: "簡単", notes });
+    expect(direct).not.toHaveProperty("status");
+    const directRows = [direct, { ...direct, status: "実施" }].map((item, i) => ({
+      ...base, id: String(i), parent: "", kind: "振り返り" as const, body: JSON.stringify(item),
+    }));
+    expect(directRecords(directRows)).toEqual([direct, { ...direct, status: "実施" }]);
+    for (const body of [reflectionText(value, single), reflectionText(direct)]) {
+      expect(body).not.toMatch(/実施|水曜|2026|第1回|undefined/);
+      for (const note of notes) expect(body).toContain(note);
+    }
+    expect(reflectionText(legacy, old)).toContain("一部実施");
+    const generate = vi.fn(async () => ({ change: "短く区切る", reason: "練習の難度を調整する" }));
+    await propose(settings, saved, generate, directRecords(directRows));
+    const payload = JSON.stringify(generate.mock.calls);
+    expect(payload).toContain("一部実施");
+    expect(payload).toContain("短い区間に分ける");
+    expect(payload).toContain("見本の提示");
+    expect(payload).toContain("声かけの工夫");
+    expect(payload).not.toMatch(/2026|水曜|短く区切った/);
+    expect(payload.match(/"level"/g)).toHaveLength(4);
   });
 
   it("時間・用具・重点・カテゴリを検証して一つだけ変える", async () => {

@@ -14,10 +14,10 @@ export const focusOptions = {
 export const choices = ["簡単に", "難しく", "別の練習", "遊びを加える", "用具なし"] as const;
 export const levels = ["簡単", "ちょうどよい", "難しい"] as const;
 export const results = ["実施", "一部実施", "未実施"] as const;
-export type Settings = { course: Course; group: string; month: string; minutes: number; count: number; people: number; focus: string };
+export type Settings = { course: Course; group: string; month: string; date?: string; minutes: number; count: number; people: number; focus: string };
 export type Exercise = { name: string; category: string; href: string; minutes: number; note?: string; focus?: boolean; idea?: string };
 export type Plan = Settings & { rounds: Exercise[][]; reason?: string };
-type ReflectionFields = { status: string; level: string; notes: string[] };
+type ReflectionFields = { status?: string; level: string; notes: string[] };
 export type Feedback = ReflectionFields & { round: number; scores: string[] };
 export const reflectionCourses = [...courses, "チャレンジ"] as const;
 export type DirectFeedback = ReflectionFields & {
@@ -38,10 +38,30 @@ function integer(value: unknown, min: number, max: number) {
   return value;
 }
 
+export function todayJst() {
+  return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+}
+
+function validDate(value: unknown) {
+  const date = cleanText(value, 10);
+  if (!/^20\d\d-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date))
+    || new Date(date).toISOString().slice(0, 10) !== date) throw new BadInput();
+  return date;
+}
+
+export function planLabel(plan: Settings) {
+  const [year, month, day] = (plan.date ?? plan.month).split("-");
+  const period = year + "年" + Number(month) + "月" + (day ? Number(day) + "日" : "");
+  return [period, plan.count + "回分", plan.course, plan.group].filter(Boolean).join(" ・ ");
+}
+
 export function settings(input: Record<string, unknown>): Settings {
   if (!courses.includes(input.course as Course) || !validMonth(input.month)) throw new BadInput();
   const course = input.course as Course;
+  const date = input.date === undefined ? undefined : validDate(input.date);
+  if (date && (input.count !== 1 || date.slice(0, 7) !== input.month)) throw new BadInput();
   return {
+    ...(date ? { date } : {}),
     course, month: input.month, group: cleanText(input.group ?? "", 40, true),
     people: integer(input.people, 1, 100), minutes: integer(input.minutes, 10, 180),
     count: integer(input.count, 1, 12), focus: cleanText(input.focus ?? "", 80, true),
@@ -135,20 +155,17 @@ export function validPlan(plan: Plan) {
 }
 
 function reflectionFields(input: Record<string, unknown>): ReflectionFields {
-  if (!results.includes(input.status as typeof results[number]) || !levels.includes(input.level as typeof levels[number])
+  if ((input.status !== undefined && !results.includes(input.status as typeof results[number])) || !levels.includes(input.level as typeof levels[number])
     || !Array.isArray(input.notes) || input.notes.length !== noteNames.length) throw new BadInput();
   return {
-    status: input.status as string, level: input.level as string,
+    ...(input.status !== undefined ? { status: input.status as string } : {}), level: input.level as string,
     notes: input.notes.map(note => cleanText(note, 600, true)),
   };
 }
 
 export function directFeedback(input: Record<string, unknown>): DirectFeedback {
-  const date = cleanText(input.date, 10);
-  if (!reflectionCourses.includes(input.course as DirectFeedback["course"]) ||
-    !/^20\d\d-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) ||
-    new Date(date).toISOString().slice(0, 10) !== date ||
-    date > new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) ||
+  const date = validDate(input.date);
+  if (!reflectionCourses.includes(input.course as DirectFeedback["course"]) || date > todayJst() ||
     input.id !== undefined || input.round !== undefined || input.scores !== undefined) throw new BadInput();
   return {
     format: "direct-v1", course: input.course as DirectFeedback["course"], date,
@@ -178,17 +195,17 @@ export function feedback(input: Record<string, unknown>, plan: Plan): Feedback {
   const round = integer(input.round, 1, plan.count);
   if (!Array.isArray(input.scores) || input.scores.length !== plan.rounds[round - 1].length
     || input.scores.some(score => score !== "" && !levels.includes(score))) throw new BadInput();
-  const { status, level, notes } = reflectionFields(input);
-  return { round, status, level, scores: input.scores, notes };
+  const fields = reflectionFields(input);
+  return { round, ...(fields.status ? { status: fields.status } : {}), level: fields.level, scores: input.scores, notes: fields.notes };
 }
 
 export function reflectionText(value: Feedback | DirectFeedback, plan?: Plan) {
   if ("round" in value && !plan) throw new BadInput();
-  const heading = "course" in value ? value.course : plan!.course + " ・ 第" + value.round + "回";
+  const heading = "course" in value ? value.course : plan!.course + (plan!.count === 1 ? "" : " ・ 第" + value.round + "回");
   const scores = "scores" in value ? value.scores.flatMap((score, index) =>
     score ? [plan!.rounds[value.round - 1][index].name + " " + score] : []) : [];
   const notes = value.notes.flatMap((note, index) => note ? ["\n【" + noteNames[index] + "】\n" + note] : []);
-  return [heading, value.status + " ・ 全体の難易度 " + value.level, ...scores, ...notes].join("\n");
+  return [heading, (value.status ? value.status + " ・ " : "") + "全体の難易度 " + value.level, ...scores, ...notes].join("\n");
 }
 
 export function savedPlans(rows: Entry[]): SavedPlan[] {
