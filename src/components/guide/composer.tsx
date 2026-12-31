@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { send, errorText, RateLimited } from "./client";
+import { useUnsavedChanges } from "./unsaved-changes";
 
 export type Receipt = { remaining: number; undo: string; id?: string };
 export function Composer({ target = "", parent, articleTitle, onChange }: {
@@ -16,6 +17,7 @@ export function Composer({ target = "", parent, articleTitle, onChange }: {
   const [error, setError] = useState("");
   const key = useRef("");
   const pending = useRef(false);
+  useUnsavedChanges(!!body && !receipt);
 
   useEffect(() => {
     if (!receipt) return;

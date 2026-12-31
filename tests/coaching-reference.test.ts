@@ -44,6 +44,20 @@ describe("Notion coaching reference images", () => {
     expect(references.map((asset) => asset.caption)).toEqual(COACHING_REFERENCE_FILES.map((asset) => `説明 ${asset.name}`));
   });
 
+  it("uses the current map copy when both map files are present", () => {
+    const snapshot: ManualSnapshot = {
+      rootPageId: "root", syncedAt: "test", pages: [{
+        id: "root", title: "指導内容", slug: "guide", breadcrumbs: [], plainText: "", headings: [],
+        blocks: ["hs-v4-map.svg", "hs-v4-mapcopy.svg"].map(name => ({
+          id: name, type: "image", media: { url: "https://example.test/" + name, caption: [] }, children: [],
+        })),
+      }],
+    };
+    expect(coachingReferenceAssets(snapshot)[1]).toMatchObject({
+      src: "https://example.test/hs-v4-mapcopy.svg", page: { slug: "guide" },
+    });
+  });
+
   it("does not fabricate a fallback URL when a reference image is missing", () => {
     const snapshot: ManualSnapshot = { rootPageId: "root", syncedAt: "test", pages: [] };
     expect(coachingReferenceAssets(snapshot).every((asset) => asset.src === undefined)).toBe(true);

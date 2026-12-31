@@ -18,15 +18,16 @@ export function SearchForm({ defaultValue = "", compact = false }: SearchFormPro
       role="search"
     >
       <label htmlFor={compact ? "header-search" : "manual-search"}>
-        キーワードから探す
+        子どもの様子・業務から探す
       </label>
       <div className="search-form__row">
         <input
           id={compact ? "header-search" : "manual-search"}
           type="search"
           name="q"
+          maxLength={120}
           defaultValue={defaultValue}
-          placeholder="例：息継ぎ、進級基準"
+          placeholder="例：息継ぎで前の手が沈む、初日"
         />
         <button type="submit">検索</button>
       </div>

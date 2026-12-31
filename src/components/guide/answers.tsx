@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { restoreAnswers } from "../manual-anchor-behavior";
 import { SearchResultLink } from "../search-result-link";
 import type { Answer } from "@/src/lib/guide/ai";
-import { consultation } from "@/src/lib/guide/search";
+import { consultation, safePassage } from "@/src/lib/guide/search";
 import { send } from "./client";
 
 export function Answers({ query }: { query: string }) {
@@ -36,11 +36,12 @@ export function Answers({ query }: { query: string }) {
     try {
       if (sessionStorage.getItem("hamasui:search") !== query) return;
       sessionStorage.removeItem("hamasui:search");
-      if (consultation(query)) queueMicrotask(() => void ask());
+      if (consultation(query) && safePassage(query)) queueMicrotask(() => void ask());
     } catch {
       // The manual search still works when browser storage is disabled.
     }
   }, [query, ask]);
+  if (!safePassage(query)) return null;
   return <section className="guide-panel" aria-label="AIの回答">
     <button type="button" disabled={busy} onClick={ask}>{busy ? "出典を確認中…" : "AIに聞く"}</button>
     {error && <p role="status">AIの回答を表示できません。上の検索結果をご覧ください。</p>}

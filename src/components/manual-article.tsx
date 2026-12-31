@@ -55,6 +55,9 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
         </div>
       </header>
 
+      {page.title.trim() === "指導内容" && <p className="guide-notice">
+        昇級はすべての基準を満たし、本人に次の級へ進みたい気持ちがあることが条件です。
+      </p>}
       {sectionLinks.length > 0 ? (
         <nav className="manual-quick-links" aria-label="このページの重要項目">
           {sectionLinks.map((link) => (
@@ -106,7 +109,8 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
       ) : null}
 
       <SearchReturn />
-      <div className="guide-panel"><Composer target={page.slug} articleTitle={page.title} /></div>
+      {tone !== "emergency" && page.title.trim() !== "緊急時対応" &&
+        <div className="guide-panel"><Composer target={page.slug} articleTitle={page.title} /></div>}
       <div className="manual-footer-actions">
         <SyncButton />
       </div>
@@ -116,12 +120,12 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
   );
 }
 
-const COACHING_SECTION_LABELS = ["目標", "指導のポイント", "安全の注意"] as const;
+const COACHING_SECTION_LABELS = ["目標", "指導のポイント", "こんなときは", "練習のバリエーション", "安全上の注意", "安全の注意"] as const;
 
 function coachingSectionLinks(page: ManualPage): Array<{ label: string; href?: string }> {
   const links = COACHING_SECTION_LABELS.flatMap((label) => {
     const heading = page.headings.find((item) => item.text.includes(label));
-    return heading ? [{ label, href: `#${blockAnchorId(heading.id)}` }] : [];
+    return heading ? [{ label: heading.text, href: `#${blockAnchorId(heading.id)}` }] : [];
   });
   return links.length >= 2 ? links : [];
 }

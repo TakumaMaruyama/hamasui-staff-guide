@@ -7,6 +7,7 @@ import { coachingReferenceAssets, type CoachingReferenceAsset } from "@/src/lib/
 import {
   coachingCourseKeyFromParam,
   coachingCourses,
+  instructionPage,
   type CoachingCourse,
 } from "@/src/lib/manuals/field-navigation";
 import { loadManualSnapshot } from "@/src/lib/manuals/server";
@@ -38,6 +39,7 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
   const { snapshot, source, warning } = result.data;
   const { courses, hints } = coachingCourses(snapshot);
   const references = coachingReferenceAssets(snapshot);
+  const instruction = instructionPage(snapshot);
   const params = await searchParams;
   const selectedKey = coachingCourseKeyFromParam(params.course);
   const selectedCourse = courses.find((course) => course.key === selectedKey);
@@ -57,8 +59,11 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
         </header>
 
         <LessonLinks />
+        <Link href="/search">子どもの様子から探す</Link>
         <details className="coaching-reference" id="coaching-map">
           <summary>指導の全体像を見る</summary>
+          <p>昇級はすべての基準を満たし、本人に次の級へ進みたい気持ちがあることが条件です。</p>
+          {instruction && <Link href={`/manual/${encodeURIComponent(instruction.slug)}`}>指導内容と昇級基準を見る</Link>}
           <div className="coaching-overview__images">
             {references.slice(0, 2).map((asset) => <CoachingReferenceImage key={asset.name} asset={asset} rootSlug={snapshot.pages.find((page) => page.id === snapshot.rootPageId)?.slug} />)}
           </div>

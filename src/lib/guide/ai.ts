@@ -1,5 +1,5 @@
 import { BadInput, cleanText, Unavailable } from "./records";
-import { evidence, safePassage, safeText, type Evidence } from "./search";
+import { emergencySearch, evidence, restrictedPractice, safePassage, safeText, type Evidence } from "./search";
 import type { ManualSnapshot } from "@/src/types/manual";
 import type { GuideService } from "./service";
 
@@ -34,6 +34,7 @@ export async function answerSearch(
   service: GuideService, snapshot: ManualSnapshot, query: string, generate: Ask,
   verify: (ids: string[]) => Promise<boolean>, now = Date.now,
 ): Promise<Answer[]> {
+  if (emergencySearch(query, snapshot)) return [];
   if (!safePassage(query)) throw new BadInput();
   const sources = evidence(snapshot, await service.posts(""), query, now());
   if (!sources.length) return [];
@@ -50,7 +51,7 @@ export async function answerSearch(
   return response.items.map(item => {
     const source = sources[item?.index];
     const text = cleanText(item?.text, 300);
-    if (!source || !Number.isInteger(item.index) || !safeText(text)) throw new Unavailable();
+    if (!source || !Number.isInteger(item.index) || !safeText(text) || restrictedPractice.test(text)) throw new Unavailable();
     return { text, source };
   });
 }

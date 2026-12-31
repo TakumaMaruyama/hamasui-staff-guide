@@ -5,6 +5,7 @@ import {
   emergencyLinks,
   emergencyPage,
   fieldManualGroups,
+  instructionPage,
 } from "../src/lib/manuals/field-navigation";
 import type { ManualPage, ManualSnapshot } from "../src/types/manual";
 
@@ -46,6 +47,13 @@ describe("field navigation projections", () => {
     expect(result.courses.map((course) => course.title)).toEqual(["初級", "中級", "上級", "チャレンジ"]);
     expect(result.courses[0].pages.map((item) => item.title)).toEqual(["クロール"]);
     expect(result.hints.map((item) => item.title)).toEqual(["自由泳ぎ"]);
+  });
+
+  it("uses the Notion instruction page and nested courses even when the title changes", () => {
+    const id = "2a239952-7efd-80b1-b8b4-fb1ca374a875";
+    const snap = snapshot([], [page("old", "指導内容"), page(id, "指導内容一覧"), page("course", "初級", id), page("face", "顔つけ", "course")]);
+    expect(instructionPage(snap)?.id).toBe(id);
+    expect(coachingCourses(snap).courses[0].pages.map(item => item.title)).toEqual(["顔つけ"]);
   });
 
   it("accepts only stable coaching course query keys", () => {

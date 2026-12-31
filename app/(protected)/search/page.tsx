@@ -5,7 +5,7 @@ import { SearchForm } from "@/src/components/search-form";
 import { SearchScrollRestoration } from "@/src/components/manual-anchor-behavior";
 import { SearchResultLink } from "@/src/components/search-result-link";
 import { loadManualSnapshot } from "@/src/lib/manuals/server";
-import { emergencySearch, officialSearch, searchTerms } from "@/src/lib/guide/search";
+import { emergencySearch, emergencyWords, officialSearch, restrictedPractice, searchTerms } from "@/src/lib/guide/search";
 import { Feed } from "@/src/components/guide/feed";
 import { Answers } from "@/src/components/guide/answers";
 
@@ -28,6 +28,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const { snapshot, source } = loaded.data;
   const results = query.trim() ? officialSearch(snapshot, query) : [];
   const safety = query.trim() && emergencySearch(query, snapshot);
+  const emergency = safety && (!restrictedPractice.test(query) || emergencyWords.test(query.normalize("NFKC")));
 
   return (
     <div className="page-container standard-page search-page">
@@ -38,9 +39,12 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       </header>
       <SearchForm defaultValue={query} />
 
-      {query.trim() && searchTerms(query).length > 1 && <div className="guide-actions">
+      {query.trim() && !safety && searchTerms(query).length > 1 && <div className="guide-actions">
         <span>言い換え候補</span>
         {searchTerms(query).slice(1).map(term => <Link key={term} href={"/search?q=" + encodeURIComponent(term)}>{term}</Link>)}
+      </div>}
+      {emergency && <div className="guide-panel">
+        <Link href="/emergency">安全・緊急対応の公式手順を見る</Link>
       </div>}
       {query.trim() ? (
         <section className="search-results" aria-labelledby="results-title">
@@ -80,15 +84,13 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         <div className="search-suggestions">
           <p>例えば、次のような言葉で探せます。</p>
           <div>
-            {["安全", "緊急時対応", "初級", "進級基準"].map((term) => (
+            {["息継ぎで前の手が沈む", "仰向けが怖い", "初日・研修", "昇級基準", "緊急時対応"].map((term) => (
               <Link key={term} href={`/search?q=${encodeURIComponent(term)}`}>{term}</Link>
             ))}
           </div>
         </div>
       )}
-      {safety && <div className="guide-panel">
-        <Link href="/emergency">安全・緊急対応の公式手順を見る</Link>
-      </div>}
+      {safety && !emergency && <p className="guide-notice">実施の条件と安全上の注意を公式マニュアルで確認してください。</p>}
       {query.trim() && !safety && <>
         <Feed query={query} />
         <Answers query={query} key={query} />

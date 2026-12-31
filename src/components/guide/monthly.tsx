@@ -2,12 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { choices, courses, defaults, focusOptions, planLabel, roundDate, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
+import { choices, courses, defaults, distance, focusOptions, planLabel, roundDate, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
 import { dateLabel, nextOpenDay, schedule, todayJst, classNames } from "@/src/lib/guide/dates";
 import { DateFields } from "./date-fields";
 import { ClassName } from "./class-name";
 import { send, errorText, RateLimited } from "./client";
 import { Composer } from "./composer";
+import { useUnsavedChanges } from "./unsaved-changes";
+
+const situationalHints = [
+  { label: "泳力に差がある", hint: "一人ずつ、どこまで同じ動きで進めるかを見て、練習の長さを調整します。", query: "指導ネタ" },
+  { label: "水が怖い", hint: "水に近づくと顔を引くか、本人が何を怖がっているかを確認します。", query: "顔つけが怖い" },
+  { label: "後半に疲れる", hint: "どこから泳ぎが崩れるかを見て、短い区間で様子を確認します。", query: "途中で疲れる" },
+];
 
 type Draft = { plan: Plan; signature: string };
 type DraftResult = { draft: Draft; adjusted?: Draft; proposal?: Proposal; trendError?: boolean };
@@ -33,6 +40,9 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
   const savedRef = useRef<HTMLDivElement>(null);
   const key = useRef("");
   const running = useRef(false);
+  const [dirty, setDirty] = useState(false);
+  const [situations, setSituations] = useState<string[]>([]);
+  useUnsavedChanges(dirty);
 
   useEffect(() => {
     let active = true;
@@ -51,6 +61,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
   }, [saved, current]);
 
   function edit(update: Partial<Settings>) {
+    setDirty(true);
     setOptions({ ...options, ...update });
     setDrafts(undefined);
     setCurrent(undefined);
@@ -61,6 +72,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
   }
 
   function select(draft: Draft) {
+    setDirty(!!draft.signature);
     setCurrent(draft);
     setChange(undefined);
     setSaved("");
@@ -140,22 +152,38 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
               setPeopleEdited(true);
               edit({ people: Number(event.target.value) });
             }} /></label>
-            <label>時間（分）<input type="number" required min={10} max={180} value={options.minutes || ""}
+            <label>全体の時間（分）<input type="number" required min={10} max={180} value={options.minutes || ""}
               onChange={event => edit({ minutes: Number(event.target.value) })} /></label>
-            <label>重点<select value={focus} onChange={event => {
+            <label>子どもの様子・重点<select value={focus} onChange={event => {
               setFocus(event.target.value);
               edit({ focus: event.target.value === "その他" ? customFocus : event.target.value });
             }}>
               <option value="">おまかせ</option>
               {focusOptions[options.course].map(item => <option key={item}>{item}</option>)}
+              {options.course === "初級" && <><option>顔を水につけるのが怖い</option><option>仰向けが怖い</option></>}
+              {options.course === "中級" && <option>息継ぎで前の手が沈む</option>}
               <option>その他</option>
             </select></label>
-            {focus === "その他" && <label>重点を入力<input value={customFocus} required maxLength={80} pattern=".*\S.*" onChange={event => {
+            {focus === "その他" && <label>様子や重点を入力<input placeholder="例：息継ぎで前の手が沈む" value={customFocus} required maxLength={80} pattern=".*\S.*" onChange={event => {
               setCustomFocus(event.target.value);
               edit({ focus: event.target.value });
             }} /></label>}
           </div>
         </fieldset>
+        <details className="guide-history">
+          <summary>子どもの様子に合わせた工夫（任意）</summary>
+          <fieldset className="guide-options">
+            <legend>当てはまる様子を選ぶと、指導のヒントを表示します。</legend>
+            {situationalHints.map(({ label, hint, query }) => <div key={label}>
+              <label><input type="checkbox" checked={situations.includes(label)} onChange={event => {
+                setSituations(event.target.checked ? [...situations, label] : situations.filter(item => item !== label));
+              }} />{label}</label>
+              {situations.includes(label) && <p>{hint} <Link href={"/search?q=" + encodeURIComponent(query)}>公式の指導を確認</Link></p>}
+            </div>)}
+          </fieldset>
+        </details>
+        {options.minutes === 50 && <p>全体挨拶・シャワー・準備5分、レッスン35分、遊び・片付け8分、挨拶2分</p>}
+        <p>50分のときの合計距離の目安は約{distance[options.course]}m。子どもの様子に合わせて調整してください。</p>
         <small>クラス名を選ぶと、前月の振り返りを活用できます。保存にはクラス名が必要です。</small>
         <button className="guide-primary" disabled={busy || !!calendar.error}>{busy ? "確認中…" : "メニュー例を作る"}</button>
         {error && !current && <p role="alert">{error}</p>}
@@ -165,6 +193,12 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
     {drafts && current && plan && <section className="guide-panel" ref={resultRef} tabIndex={-1}>
       <h2>{planLabel(plan)}</h2>
       <p>{plan.people}人 ・ 各回{plan.minutes}分</p>
+      {plan.rounds[0].length === 7 && <>
+        <p>50分のときの合計距離の目安は約{distance[plan.course]}m。子どもの様子に合わせて調整してください。</p>
+        <p>{plan.people === 1 ? "一人ずつ動きを確認し、休憩を取りながら進めます。" :
+          plan.people <= 4 ? "一人ずつ動きを見て、試した直後に声をかけます。" :
+          "全員を見守れる範囲で、" + Math.ceil(plan.people / 2) + "人と" + Math.floor(plan.people / 2) + "人の2組に分け、待つ組の位置も確認します。"}</p>
+      </>}
       {drafts.trendError && <p>前月の分析を利用できません。通常案を表示しています。</p>}
       {drafts.proposal && drafts.adjusted && <aside className="guide-notice">
         <h3>前月の振り返りから</h3>
@@ -175,7 +209,8 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           <button type="button" disabled={busy} onClick={() => select(drafts.draft)}>通常案に戻す</button>
         </div>
       </aside>}
-      <p>{plan.reason ? "前月の提案を反映中" : "通常案"} ・ 重点 {plan.focus || plan.rounds[0][3].name}</p>
+      <p>{plan.reason ? "前月の提案を反映中" : "通常案"} ・ 重点 {plan.rounds[0][3].name}</p>
+      {plan.focus && plan.focus !== plan.rounds[0][3].name && <p>選んだ様子・重点 {plan.focus}</p>}
       {plan.rounds.map((row, i) => <section className="guide-round" key={i}>
         <div className="section-heading">
           <h3>{plan.count === 1 ? "練習内容" : "第" + (i + 1) + "回"}
@@ -189,6 +224,11 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           <div>{exercise.href ? <Link href={exercise.href}>{exercise.name}</Link> : exercise.name}
             {exercise.focus && <small> ・ 重点</small>}
             {exercise.note && <p>{exercise.note}</p>}
+            {exercise.guidance?.length ? <details className="guide-history">
+              <summary>指導のヒント</summary>
+              {exercise.guidance.map(({ label, text }) => <p key={label}><strong>{label}</strong> {text}</p>)}
+              <Link href={exercise.href}>原文で安全上の注意を確認</Link>
+            </details> : null}
             {exercise.idea && <p><Link href={"/ideas?topic=" + exercise.idea}>スタッフの工夫を開く</Link></p>}
           </div>
           {current.signature && j >= 1 && j <= 3 && <button type="button" disabled={busy} onClick={() => {
@@ -227,6 +267,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           key.current ||= crypto.randomUUID();
           const { id } = await send<{ id: string }>("save", { ...current, key: key.current, retry });
           setSaved(id);
+          setDirty(false);
           setRecords(items => [{ id, plan, feedback: [] }, ...items.filter(item => item.id !== id)]);
         })}>メニュー例を保存</button>}
       {error && !change && <p role="alert">{error}</p>}

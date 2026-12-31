@@ -19,6 +19,10 @@ async function manual() {
 
 async function handle(input: Record<string, unknown>) {
   const service = guideService();
+  if (input.action === "save-reflection" || input.action === "save-direct-reflection") {
+    if (!Array.isArray(input.notes) || input.notes.length !== 2) throw new BadInput();
+    cleanText(input.notes[0], 600);
+  }
   const checkIdeas = async (plan: Plan) => {
     const links = plan.rounds.flat().filter(item => item.idea);
     if (!links.length) return;
@@ -103,7 +107,7 @@ async function handle(input: Record<string, unknown>) {
     case "save-direct-reflection": {
       const value = directFeedback(input);
       checkActualDate(value.date);
-      if (value.notes.length !== 2 || value.status !== undefined) throw new BadInput();
+      if (value.status !== undefined) throw new BadInput();
       return service.saveReflection(nonce(input.key), { value }, input.retry === true, input.retryPublication === true);
     }
     case "save-reflection": {
@@ -119,7 +123,7 @@ async function handle(input: Record<string, unknown>) {
       if (!record || input.course !== record.plan.course || input.group !== record.plan.group || input.month !== record.plan.month) throw new BadInput();
       const value = feedback(input, record.plan);
       checkActualDate(value.date);
-      if (value.notes.length !== 2 || value.status !== undefined) throw new BadInput();
+      if (value.status !== undefined) throw new BadInput();
       return service.saveReflection(nonce(input.key), { planId: id, plan: record.plan, value }, input.retry === true, input.retryPublication === true);
     }
     default:

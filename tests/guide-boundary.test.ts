@@ -39,7 +39,7 @@ describe("スタッフAPIの境界", () => {
     vi.spyOn(config, "guideService").mockReturnValue(new GuideService(store, "fixture"));
     const write = (action: string, retry = false) => POST(new Request(url, {
       method: "POST", headers: { "content-type": "application/json", origin: "https://staff.example" },
-      body: JSON.stringify({ action, id: "plan-id", retry }),
+      body: JSON.stringify({ action, id: "plan-id", retry, notes: ["気づき", ""] }),
     }));
     expect((await write("feedback")).status).toBe(400);
     expect(list).not.toHaveBeenCalled();
@@ -93,11 +93,19 @@ describe("スタッフAPIの境界", () => {
     for (const change of [{ date: "2026-11-26" }, { date: undefined }, { date: "2099-01-01" }, { status: "実施" }, { notes: ["", "", ""] }]) {
       expect((await submit({ ...feedback, ...change })).status).toBe(400);
     }
+    const direct = { action: "save-direct-reflection", key: randomUUID(), course: "初級", date: "2026-12-02", level: "簡単" };
+    for (const notes of [["", "工夫"], [" 　\n\t", "工夫"], ["", ""]]) {
+      expect((await submit({ ...feedback, notes })).status).toBe(400);
+      expect((await submit({ ...direct, notes })).status).toBe(400);
+    }
+    expect(rows).toHaveLength(2);
     expect((await submit(feedback)).status).toBe(200);
     expect(rows[2]).toMatchObject({ parent: rows[0].id, target: rows[0].target });
     expect(JSON.parse(rows[2].body)).toMatchObject({ date: feedback.date, round: 1, notes: feedback.notes });
     expect(rows[3].body).not.toMatch(/2026|水曜|12月|実施/);
-    expect((await submit({ action: "save-direct-reflection", key: randomUUID(), course: "初級", date: "2026-12-31", level: "簡単", notes: ["", ""] })).status).toBe(400);
+    expect((await submit({ ...direct, notes: [" 気づき ", ""] })).status).toBe(200);
+    expect(JSON.parse(rows[4].body).notes).toEqual(["気づき", ""]);
+    expect(rows[5].body).toContain("気づき");
   });
 
   it("同一のリアクションは時刻差を許容し、状態が食い違うときは隠す", async () => {

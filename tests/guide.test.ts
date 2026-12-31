@@ -281,6 +281,46 @@ describe("検索", () => {
     expect(safeText("090-0000-0000")).toBe(false);
   });
 
+  it("呼吸の言い換えで緊急判定せず、症状や緊急語を優先する", async () => {
+    const pages = [
+      { ...snapshot.pages[0], id: "emergency", title: "緊急時対応", plainText: "呼吸を確認する" },
+      { ...snapshot.pages[0], id: "crawl", title: "クロール", plainText: "前の手が沈むのはいつか。息継ぎを確認する" },
+    ];
+    const manual = { ...snapshot, pages };
+    const query = "息継ぎで前の手が沈む";
+    expect(emergencySearch(query, manual)).toBe(false);
+    expect(officialSearch(manual, query).map(row => row.page.title)).toEqual(["クロール"]);
+    expect(emergencySearch("息継ぎができない", manual)).toBe(false);
+    const { service, store } = setup();
+    const generate = vi.fn();
+    for (const text of ["息ができない", "呼吸ができない", "潜水中に意識がない", "クジラで呼吸停止", "災害時"]) {
+      expect(emergencySearch(text, manual)).toBe(true);
+      expect(await answerSearch(service, manual, text, generate, async () => true)).toEqual([]);
+    }
+    expect(generate).not.toHaveBeenCalled();
+    expect(store.list).not.toHaveBeenCalled();
+  });
+
+  it("現場の言い回しと進級・昇級の表記ゆれから公式記事を探す", () => {
+    const cases = [
+      ["帰りまで泳げない", "30mクロール｜帰りも息継ぎを続ける"],
+      ["足の甲で蹴る", "平泳ぎ"],
+      ["レッスンがマンネリ", "指導ネタで困ったときは"],
+      ["保護者から苦情", "保護者対応の基本"],
+      ["今日初めて出勤", "新人スタッフ｜初日の流れ"],
+      ["119番", "緊急時対応"], ["110番", "緊急時対応"],
+      ["中級への進級基準", "初級コース"],
+      ["15mの後半", "中級｜息継ぎのリズムを保つ15m"],
+    ];
+    const pages = [...new Set(cases.map(row => row[1]))].map(title => ({
+      ...snapshot.pages[0], title, id: title, plainText: title.includes("15m") ? "後半に疲れてしまう" : "",
+      headings: title === "初級コース" ? [{ text: "中級コースへの昇級基準", level: 2 as const, id: "criterion" }] : [],
+    }));
+    for (const [query, title] of cases) {
+      expect(officialSearch({ ...snapshot, pages }, query)[0]?.page.title).toBe(title);
+    }
+  });
+
   it("公開後60秒を経た出典だけを送信し、回答中の非表示で破棄する", async () => {
     const { service, store, tick, now } = setup();
     await service.post(post("ラッコの工夫"));

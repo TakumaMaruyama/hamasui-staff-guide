@@ -2,36 +2,97 @@ import type { ManualSnapshot } from "@/src/types/manual";
 import { normalizeSearchText, searchManual } from "@/src/lib/search";
 import { undoWindow, type Post } from "./records";
 
+const aliases: [RegExp, ...string[]][] = [
+  [/昇級|進級|級が上が|次の級|クラスが上が/, "昇級", "進級", "指導内容"],
+  [/ヘルパー(?:無し|なし|を外|を取)/, "ヘルパー無し", "ヘルパーなし"],
+  [/初日|初出勤|初めての勤務|初めて(?:の)?出勤/, "初日の流れ", "新人スタッフ"],
+  [/新人|研修/, "新人研修", "研修", "新人スタッフ"],
+  [/マンネリ|指導ネタ|練習のネタ|練習が単調/, "指導ネタ", "練習のバリエーション"],
+  [/保護者|苦情|クレーム/, "保護者対応", "苦情"],
+  [/帰り(?:まで|が|も|に)|往復|30m/, "30mクロール", "帰り"],
+  [/足の甲|あおり足|カエル足|かえる足|平泳ぎ/, "平泳ぎ", "あおり足"],
+  [/119|110|救急車|警察|通報/, "緊急時対応"],
+  [/仰向け|あおむけ|背浮き|ラッコ|背中を水|背中が沈む/, "ラッコ", "背浮き", "仰向け"],
+  [/前の手|前の腕|顔を横|頭が上が|頭を上げ|顔が上が|顔を上げ/, "クロール", "息継ぎ"],
+  [/息継ぎ|息つぎ|息を吸|息が続か|呼吸|ブレス/, "息継ぎ", "クロール", "呼吸", "ブレス"],
+  [/背面|背中でキック|上を向いてキック/, "背面キック"],
+  [/ばた足|バタ足|キック|膝が曲が|膝を曲げ|ひざが曲が|足が沈む|足が動か|水しぶき/, "バタ足", "キック"],
+  [/けのび|蹴伸び|け伸び/, "けのび", "け伸び"],
+  [/顔つけ|顔付け|顔をつけ|顔を水|顔がつけ|顔が濡|顔に水|水が怖|水を怖|水に顔|鼻に水|目を開け/, "顔つけ", "顔付け", "顔をつけ"],
+  [/水中ジャンプ|ボビング|ジャンプ|跳ねる/, "ボビング", "水中ジャンプ"],
+  [/バタフライ|ドルフィン|うねり/, "バタフライ"],
+  [/壁を蹴|壁をけ|折り返|ターン/, "ターン"],
+];
+
 export function searchTerms(query: string) {
   const word = normalizeSearchText(query);
-  const aliases = [
-    [/仰向け|あおむけ|背浮き|ラッコ/, "ラッコ", "背浮き", "仰向け"],
-    [/息継ぎ|息つぎ|呼吸|ブレス/, "息継ぎ", "呼吸", "ブレス"],
-    [/ばた足|バタ足|キック/, "バタ足", "キック"],
-    [/けのび|蹴伸び|け伸び/, "けのび", "け伸び"],
-    [/顔つけ|顔付け|顔をつけ/, "顔つけ", "顔付け"],
-  ] as const;
   const terms = [word];
   for (const [pattern, ...words] of aliases) if (pattern.test(word)) terms.push(...words);
-  if (consultation(word)) {
-    terms.push(...word.split(/[\s、。？?！!]|(?:で|が|に|を|は|の|どう|する|したい|伝える|教える|上がる)/)
-      .filter(part => part.length >= 2 && !/^(子ども|子供|コーチ|教え方|ですか|ください)$/.test(part)));
+  if (/進級|昇級/.test(word)) {
+    const equivalent = word.replace(/進級/g, "昇級");
+    terms.push(equivalent, equivalent.replace(/昇級/g, "進級"));
+    terms.push(equivalent.replace(/(初級|中級|上級|チャレンジ)(?!コース)/g, "$1コース"));
   }
-  return [...new Set(terms)];
+  if (consultation(word) || word.length >= 6 || /[0-9]+m/.test(word)) {
+    terms.push(...word.split(/[\s、。？?！!]|(?:で|が|に|を|は|の(?=前半|後半|途中)|どう|する|したい|伝える|教える)/)
+      .filter(part => part.length >= 2 && !/^(子ども|子供|コーチ|教え方|ですか|ください|したら|怖い|苦手|できない|なとき|とき|どうすれば)$/.test(part)));
+  }
+  return [...new Set(terms.filter(Boolean))];
 }
 
 export function consultation(value: string) {
   return /[?？]|どう|教えて|困って|できない|苦手|怖い|伝えたい|したい|なぜ|どんな|どうすれば/.test(value);
 }
 
+export const emergencyWords = /安全|緊急|事故|心肺|救命|溺水|溺れ|おぼれ|(?<!向|つ)けが|怪我|負傷|熱中症|急変|避難|災害|地震|火災|救急|救助|心停止|呼吸停止|呼吸がない|呼吸していない|意識がない|意識を失|反応がない|息がない|息をしていない|(?:息|呼吸)(?:が|を)?(?:できない|出来ない|できなく|出来なく|苦しい)|呼吸困難|出血|不審者|119|110|通報|CPR|AED/i;
+export const restrictedPractice = /潜水|潜る|潜り|もぐる|もぐり|クジラ|くじら|鯨|ヘルパー(?:無し|なし|を外|を取)|息を止め|息止め|飛び込|飛込|長く息を|過呼吸/;
+
+function safetyPage(page: ManualSnapshot["pages"][number]) {
+  return emergencyWords.test(page.title) || page.breadcrumbs.some(crumb => emergencyWords.test(crumb.title));
+}
+
+export function emergencySearch(query: string, snapshot: ManualSnapshot) {
+  const word = normalizeSearchText(query);
+  if (!word) return false;
+  if (emergencyWords.test(word) || restrictedPractice.test(word)) return true;
+  // Only the original query can trigger a safety route. An alias such as 呼吸
+  // may also occur in a first-aid article and must not change the intent.
+  return snapshot.pages.some(page => safetyPage(page) && normalizeSearchText(page.title).includes(word) &&
+    !/呼吸|息|手|顔|頭|水|足|泳/.test(word));
+}
+
 export function officialSearch(snapshot: ManualSnapshot, query: string) {
   const entries = new Map<string, ReturnType<typeof searchManual>[number]>();
-  for (const term of searchTerms(query)) {
+  const terms = searchTerms(query);
+  const emergency = emergencySearch(query, snapshot);
+  const urgent = emergencyWords.test(normalizeSearchText(query));
+  const promotion = /昇級|進級|級が上が|次の級|クラスが上が/.test(query);
+  const situation = terms.length > 1 && !emergency;
+  const priority = aliases.find(([pattern]) => pattern.test(terms[0]))?.[1];
+  for (const [index, term] of terms.entries()) {
     for (const result of searchManual(snapshot, term)) {
-      if (!entries.has(result.page.id)) entries.set(result.page.id, result);
+      const page = result.page;
+      if (!emergency && (safetyPage(page) || restrictedPractice.test(page.title))) continue;
+      const title = normalizeSearchText(page.title);
+      const body = normalizeSearchText(page.plainText);
+      let score = title === term ? 400 : title.includes(term) ? 300 : result.score;
+      if (index === 0) score += 500;
+      if (priority && title.includes(priority) && situation) score += 120;
+      if (promotion && (title === "指導内容" || /昇級|進級/.test(title))) score += 400;
+      if (promotion && page.headings.some(heading => terms.includes(normalizeSearchText(heading.text)))) {
+        score += title.endsWith("コース") ? 1800 : 1000;
+      }
+      if (situation && page.headings.some(heading => heading.text.includes("こんなときは"))) {
+        score += 100;
+        score += terms.filter(word => word.length > 1 && body.includes(word)).length * 30;
+      }
+      if (urgent && safetyPage(page)) score += 1000;
+      if (restrictedPractice.test(query) && !urgent && terms.some(word => title === word)) score += 500;
+      if (terms.length > 2 && terms.slice(1).every(word => title.includes(word) || body.includes(word))) score += 300;
+      if (score > (entries.get(page.id)?.score ?? 0)) entries.set(page.id, { ...result, score });
     }
   }
-  return Array.from(entries.values()).slice(0, 30);
+  return [...entries.values()].sort((a, b) => b.score - a.score).slice(0, 30);
 }
 
 export function staffSearch(posts: Post[], query: string) {
@@ -48,6 +109,7 @@ export function safeText(value: string) {
 // passages we can account for using the swimming vocabulary and common phrasing.
 const vocabulary = [
   "クロール", "バタ足", "背面キック", "キック", "息継ぎ", "息つぎ", "呼吸", "ブレス",
+  "前の手", "沈む", "沈んで", "横", "向ける", "向けた",
   "背泳ぎ", "平泳ぎ", "バタフライ", "ターン", "初級", "中級", "上級", "指導マニュアル",
   "マニュアル", "ラッコ", "クジラ", "ボビング", "背浮き", "浮き方", "仰向け", "あおむけ",
   "けのび", "け伸び", "顔つけ", "顔付け", "顔をつけ", "背中", "背面", "姿勢", "水中",
@@ -79,12 +141,6 @@ export function safePassage(value: string) {
 }
 
 export type Evidence = { id: string; label: string; href: string; excerpt: string; official: boolean };
-export function emergencySearch(query: string, snapshot: ManualSnapshot) {
-  const safety = /安全|緊急|事故|心肺|救命|溺水|溺れ|おぼれ|(?<!向|つ)けが|怪我|熱中症|急変|避難|地震|救急|救助|心停止|呼吸停止|意識がない|出血|CPR|AED/i;
-  return safety.test(query) || officialSearch(snapshot, query).some(item =>
-    safety.test(item.page.title) || item.page.breadcrumbs.some(crumb => safety.test(crumb.title)));
-}
-
 function excerpt(body: string, query: string) {
   const normalized = normalizeSearchText(body);
   const index = searchTerms(query).map(term => normalized.indexOf(term)).find(value => value >= 0) ?? 0;
@@ -92,19 +148,20 @@ function excerpt(body: string, query: string) {
 }
 
 export function evidence(snapshot: ManualSnapshot, posts: Post[], query: string, now: number) {
+  if (emergencySearch(query, snapshot)) return [];
   const official = officialSearch(snapshot, query).flatMap(item => {
+    if (restrictedPractice.test(item.page.title)) return [];
     const terms = searchTerms(query);
     const lines = [item.page.title, ...item.page.headings.map(heading => heading.text), ...item.page.plainText.split(/[\n。]/)];
-    const passages = lines.filter(line => safePassage(line) && terms.some(term => normalizeSearchText(line).includes(term)));
+    const passages = lines.filter(line => !restrictedPractice.test(line) && safePassage(line) && terms.some(term => normalizeSearchText(line).includes(term)));
     if (!passages.length) return [];
     return [{
       id: item.page.id, label: item.page.title, excerpt: [...new Set(passages)].join("。").slice(0, 180), official: true,
       href: "/manual/" + encodeURIComponent(item.page.slug) + (item.targetAnchorId ? "#" + item.targetAnchorId : ""),
     }];
   }).slice(0, 5);
-  if (emergencySearch(query, snapshot)) return [];
-  const practice = staffSearch(posts, query).filter(row => now - Date.parse(row.created) >= undoWindow &&
-    safePassage(row.body) && (!row.parent || posts.some(root => root.id === row.parent && now - Date.parse(root.created) >= undoWindow)))
+  const practice = staffSearch(posts, query).filter(row => now - Date.parse(row.created) >= undoWindow && !emergencyWords.test(row.body) &&
+    !restrictedPractice.test(row.body) && safePassage(row.body) && (!row.parent || posts.some(root => root.id === row.parent && now - Date.parse(root.created) >= undoWindow)))
     .slice(0, 4).map(row => ({
       id: row.id, label: row.kind === "返信" ? "試した結果" : row.kind, excerpt: excerpt(row.body, query), official: false,
       href: "/ideas?topic=" + encodeURIComponent(row.parent || row.id) + "#" + row.id,

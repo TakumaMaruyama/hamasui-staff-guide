@@ -11,6 +11,7 @@ import { coachingReferenceAssets } from "@/src/lib/manuals/coaching-reference";
 import {
   coachingCourses,
   fieldManualGroups,
+  instructionPage,
   type FieldManualGroup,
   type FieldManualGroupKey,
 } from "@/src/lib/manuals/field-navigation";
@@ -50,9 +51,10 @@ async function HomeContent() {
     const title = normalizeTitle(page.title);
     return title.includes("新人スタッフ") && title.includes("初日の流れ");
   });
-  const mapPage = snapshot.pages.find((page) => {
+  const trainingPage = snapshot.pages.find(page => /研修/.test(page.title));
+  const mapPage = instructionPage(snapshot) ?? snapshot.pages.find((page) => {
     const title = normalizeTitle(page.title);
-    return title.includes("昇級") && title.includes("指導内容") && title.includes("マップ");
+    return /昇級|進級/.test(title) && title.includes("指導内容") && title.includes("マップ");
   }) ?? snapshot.pages.find((page) => page.slug === coachingReferences[1]?.page?.slug);
 
   return (
@@ -87,14 +89,15 @@ async function HomeContent() {
               <Link href={newcomerPage ? `/manual/${encodeURIComponent(newcomerPage.slug)}` : "/search?q=%E6%96%B0%E4%BA%BA%E3%82%B9%E3%82%BF%E3%83%83%E3%83%95%20%E5%88%9D%E6%97%A5%E3%81%AE%E6%B5%81%E3%82%8C"}>
                 新人スタッフ｜初日の流れ
               </Link>
+              <Link href={trainingPage ? `/manual/${encodeURIComponent(trainingPage.slug)}` : "/search?q=研修"}>
+                研修
+              </Link>
               <Link href={mapPage ? `/manual/${encodeURIComponent(mapPage.slug)}` : "/coaching#coaching-map"}>
                 昇級・指導内容マップ
               </Link>
             </nav>
 
           </div>
-          <Feed />
-          <ManualPreferenceLists pages={pageSummaries} />
           <section className="field-command-panel" aria-labelledby="field-command-title">
             <div className="section-heading">
               <div>
@@ -117,7 +120,8 @@ async function HomeContent() {
               })}
             </div>
           </section>
-
+          <Feed />
+          <ManualPreferenceLists pages={pageSummaries} />
         </div>
 
         {OPERATION_FIELD_LINKS.map((item) => (

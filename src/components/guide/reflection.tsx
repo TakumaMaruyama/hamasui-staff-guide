@@ -8,6 +8,7 @@ import type { Receipt } from "./composer";
 import { dateError, dateLabel, todayJst } from "@/src/lib/guide/dates";
 import { DateFields } from "./date-fields";
 import { ClassName } from "./class-name";
+import { useUnsavedChanges } from "./unsaved-changes";
 type Saved = { published: false; retryPublication: boolean } | ({ published: true } & Receipt);
 type ReviewValue = Feedback | DirectFeedback;
 export function Reflection({ initial, round }: { initial: string; round: number }) {
@@ -19,6 +20,7 @@ export function Reflection({ initial, round }: { initial: string; round: number 
   const [selected, setSelected] = useState(round);
   const [locked, setLocked] = useState(false);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   function changeTarget(change: () => void) {
     if (dirty && !window.confirm("入力した振り返りを破棄して切り替えますか？")) return;
     setDirty(false);
@@ -107,6 +109,7 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
   const pending = useRef(false);
   const successRef = useRef<HTMLDivElement>(null);
   const [notAttempted, setNotAttempted] = useState(false);
+  const [observation, setObservation] = useState("");
 
   useEffect(() => {
     successRef.current?.focus();
@@ -182,7 +185,7 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
 
   return <form onChange={() => { key.current = ""; setError(""); onLock(false); onEdit(); }} onSubmit={event => {
     event.preventDefault();
-    if (dateProblem) return;
+    if (dateProblem || !observation.trim()) return;
     const fields = new FormData(event.currentTarget);
     const common = {
       date, level: String(fields.get("level")), notes: fields.getAll("note").map(String),
@@ -217,7 +220,9 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
           <input type="radio" name="level" required value={level} />{level}
         </label>)}
       </fieldset>
-      <label>{noteNames[0]}<textarea name="note" maxLength={600} /></label>
+      <label>{noteNames[0]}（必須）
+        <textarea name="note" required value={observation} maxLength={600} onChange={event => setObservation(event.target.value)} />
+      </label>
       <label>{noteNames[1]}（任意）<textarea name="note" maxLength={600} /></label>
       {plan && round && <details className="guide-history">
         <summary>練習ごとの評価（任意）</summary>
@@ -229,9 +234,12 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
         </label>)}
       </details>}
     </fieldset>
-    <p className="guide-notice">評価とすべてのメモを匿名でスタッフ全員に共有します。氏名や個人を特定できる情報は書かないでください。</p>
-    <small>翌月のメニュー例作成時に、評価とメモから読み取った傾向を外部AIに送ります。新着への共有は60秒以内に取り消せます。</small>
-    <button className="guide-primary" disabled={busy || !!dateProblem}>{busy ? "保存中…" :
+    <p className="guide-notice">
+      新着にはコース{plan && plan.count > 1 && "・実施回"}、全体の難易度{plan && "・練習ごとの評価"}、入力したメモを匿名でスタッフ全員に共有します。クラス名と実施日は記録に残ります。氏名や個人を特定できる情報は書かないでください。
+    </p>
+    <p>共有は60秒以内に取り消せます。取り消してもクラスの記録は残ります。</p>
+    <small>翌月のメニュー例作成時に、評価とメモから読み取った傾向を外部AIに送ります。</small>
+    <button className="guide-primary" disabled={busy || !!dateProblem || !observation.trim()}>{busy ? "保存中…" :
       error && !notAttempted ? "保存状況を確認" : "振り返りを保存して共有"}</button>
     {error && <p role="alert">{error}</p>}
   </form>;

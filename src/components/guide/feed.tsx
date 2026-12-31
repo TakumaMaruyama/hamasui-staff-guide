@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { history, monthOf, type Post } from "@/src/lib/guide/records";
-import { staffSearch } from "@/src/lib/guide/search";
+import { emergencyWords, restrictedPractice, staffSearch } from "@/src/lib/guide/search";
 import { browserKey, errorText, send } from "./client";
 import { Composer } from "./composer";
 import { SearchResultLink } from "../search-result-link";
@@ -47,7 +47,7 @@ function Item({ item, posts, refresh, ideas }: { item: Post; posts: Post[]; refr
         } catch (error) { setError(errorText(error)); }
         finally { setBusy(false); }
       }}>参考になった {item.reactions}</button>
-      {ideas && !item.parent && item.target === "ideas" && <Link href={"/monthly?idea=" + encodeURIComponent(item.id)}>メニュー例の候補にする</Link>}
+      {ideas && !item.parent && item.target === "ideas" && !emergencyWords.test(item.body) && !restrictedPractice.test(item.body) && <Link href={"/monthly?idea=" + encodeURIComponent(item.id)}>メニュー例の候補にする</Link>}
       <Composer parent={item.parent || item.id} onChange={refresh} />
     </div>}
     {!item.parent && count > 0 && <Link className="guide-parent" href={topic}>報告を見る（{count}件） →</Link>}

@@ -1,7 +1,7 @@
-import type { ManualSnapshot } from "@/src/types/manual";
+import type { ManualBlock, ManualPage, ManualSnapshot } from "@/src/types/manual";
 import { coachingCourses } from "@/src/lib/manuals/field-navigation";
 import { BadInput, cleanText, Unavailable, undoWindow, validMonth, type Entry, type Post } from "./records";
-import { safePassage, safeText, searchTerms } from "./search";
+import { emergencySearch, emergencyWords, restrictedPractice, safePassage, safeText, searchTerms } from "./search";
 import type { Ask } from "./ai";
 import { dateLabel, schedule, todayJst, validDate } from "./dates";
 
@@ -16,7 +16,11 @@ export const choices = ["簡単に", "難しく", "別の練習", "遊びを加�
 export const levels = ["簡単", "ちょうどよい", "難しい"] as const;
 export const results = ["実施", "一部実施", "未実施"] as const;
 export type Settings = { course: Course; group: string; month: string; date?: string; minutes: number; count: number; people: number; focus: string };
-export type Exercise = { name: string; category: string; href: string; minutes: number; note?: string; focus?: boolean; idea?: string };
+type Guidance = { label: string; text: string };
+export type Exercise = {
+  name: string; category: string; href: string; minutes: number;
+  note?: string; focus?: boolean; idea?: string; guidance?: Guidance[];
+};
 export type Plan = Settings & { rounds: Exercise[][]; dates?: string[]; reason?: string };
 type ReflectionFields = { status?: string; level: string; notes: string[] };
 export type Feedback = ReflectionFields & { round: number; scores: string[]; date?: string };
@@ -30,8 +34,10 @@ export type DirectFeedback = ReflectionFields & {
 export const noteNames = ["気づいたこと", "うまくいった工夫", "次の担当者へのメモ"];
 export type SavedPlan = { id: string; plan: Plan; feedback: Feedback[] };
 export type Proposal = { reason: string; change: string };
+export const distance = { 初級: 90, 中級: 150, 上級: 300 };
+
 export function defaults(course: Course) {
-  return { people: course === "上級" ? 12 : 8, minutes: 40, count: 4 };
+  return { people: course === "上級" ? 12 : 8, minutes: 50, count: 4 };
 }
 
 function integer(value: unknown, min: number, max: number) {
@@ -74,54 +80,103 @@ function category(name: string) {
   if (/息継ぎ|呼吸|ブレス|顔つけ/.test(name)) return "呼吸";
   if (/浮き|ラッコ|けのび|け伸び/.test(name)) return "姿勢";
   if (/ターン/.test(name)) return "ターン";
+  if (/ボビング/.test(name)) return "水慣れ";
   if (/クロール|背泳ぎ|平泳ぎ|バタフライ|泳法/.test(name)) return "泳法";
   return name;
 }
 
-export function catalog(snapshot: ManualSnapshot, input: Settings) {
-  const course = coachingCourses(snapshot).courses.find(item => item.title === input.course);
-  const beginner = coachingCourses(snapshot).courses.find(item => item.title === "初級");
-  const pages = [...(course?.pages ?? []), ...(input.course === "中級" ? (beginner?.pages ?? []).filter(page => page.title === "バタ足") : [])];
-  const choices = pages.flatMap(page => {
-    const names = [page.title, ...page.headings.map(heading => heading.text)];
-    return names.filter(name => /バタ足|キック|顔つけ|呼吸|息継ぎ|ブレス|背浮き|ラッコ|けのび|け伸び|クロール|背泳ぎ|平泳ぎ|バタフライ|泳法|水慣れ|潜る|潜水|浮く|ボビング|姿勢|プル|スカーリング|ストローク|ターン/.test(name)
-      && !/緊急|事故|安全|禁止|危険|注意点|進級基準/.test(name))
-      .map(name => ({ name, category: category(name), href: "/manual/" + encodeURIComponent(page.slug) }));
+function guidanceFor(page: ManualPage, focus: string): Guidance[] {
+  const sections = new Map<string, ManualBlock[]>();
+  let section = "";
+  for (const block of page.blocks) {
+    if (block.type === "heading_1" || block.type === "heading_2") {
+      section = block.richText.map(part => part.text).join("").trim();
+      sections.set(section, [...block.children]);
+    } else sections.get(section)?.push(block);
+  }
+  const textOf = (block: ManualBlock) => "richText" in block ? block.richText.map(part => part.text).join("").trim() : "";
+  const points = sections.get("指導のポイント") ?? [];
+  const observation = points.find(block => block.type === "callout" && block.icon === "👀");
+  const warning = points.find(block => block.type === "callout" && block.icon?.startsWith("⚠"));
+  const cases = [...sections].find(([heading]) => heading.startsWith("こんなときは"))?.[1] ?? [];
+  const terms = searchTerms(focus).filter(term => term.length > 1);
+  const symptomWords = focus.split(/[がをでにのは]/).filter(word => word.length >= 2);
+  terms.push(...symptomWords);
+  const symptoms = cases.filter(block => block.type === "toggle" || (block.type === "heading_3" && block.isToggleable));
+  const situation = symptoms.find(block => terms.some(term => textOf(block).includes(term))) ?? symptoms[0];
+  const lines = situation?.children.flatMap(block => textOf(block).split("\n")) ?? [];
+  const variation = (sections.get("練習のバリエーション") ?? []).flatMap(block => textOf(block).split("\n"));
+  const safety = (sections.get("安全上の注意") ?? []).map(textOf).find(Boolean);
+  const hints = [
+    ["観察", observation && textOf(observation).split("\n").at(-1)],
+    ["声かけ", lines.find(line => /声かけ|声掛け|「/.test(line))],
+    ["難しいときは", variation.find(line => /難しいときは/.test(line))
+      ?? lines.find(line => !/声かけ|声掛け|「|次に見る/.test(line))],
+    ["発展", variation.find(line => /発展|できるようになったら|できたら|慣れたら|次は/.test(line))],
+    ["安全", warning ? textOf(warning) : safety],
+  ];
+  return hints.flatMap(([label, text]) => {
+    if (!text || !label || text.length > 180 || restrictedPractice.test(text)) return [];
+    const excerpt = text.replace(/^(?:声かけ|声掛け|発展|難しいときは|できるようになったら|観察点)[：:、\s]*/, "");
+    return excerpt ? [{ label, text: excerpt }] : [];
   });
+}
+
+export function catalog(snapshot: ManualSnapshot, input: Settings) {
+  const { courses } = coachingCourses(snapshot);
+  const course = courses.find(item => item.title === input.course);
+  const beginner = courses.find(item => item.title === "初級");
+  const pages = [...(course?.pages ?? []), ...(input.course === "中級" ? (beginner?.pages ?? []).filter(page => page.title === "バタ足") : [])];
+  const choices = pages.filter(page => !restrictedPractice.test(page.title)
+    && /バタ足|キック|顔つけ|呼吸|息継ぎ|ブレス|背浮き|ラッコ|けのび|け伸び|クロール|背泳ぎ|平泳ぎ|バタフライ|泳法|水慣れ|浮く|ボビング|姿勢|プル|スカーリング|ストローク|ターン/.test(page.title)
+    && !/緊急|事故|安全|禁止|危険|注意点|進級|昇級|記録会|準備/.test(page.title))
+    .map(page => {
+      const guidance = guidanceFor(page, input.focus);
+      return { name: page.title, category: category(page.title), href: "/manual/" + encodeURIComponent(page.slug),
+        ...(guidance.length ? { guidance } : {}) };
+    });
   return [...new Map(choices.map(item => [item.name, item])).values()];
 }
 
 export function eligibleIdeas(posts: Post[], now: number) {
   return posts.filter(row => row.kind === "投稿" && row.target === "ideas" &&
-    now - Date.parse(row.created) >= undoWindow && safePassage(row.body));
+    now - Date.parse(row.created) >= undoWindow && !emergencyWords.test(row.body) && !restrictedPractice.test(row.body) && safePassage(row.body));
 }
 
 export function buildPlan(input: Settings, snapshot: ManualSnapshot, proposal?: Proposal, idea?: Post): Plan {
+  if (emergencySearch(input.focus, snapshot)) throw new Unavailable("公式マニュアルで安全上の注意と対応を確認してください。");
   const items = catalog(snapshot, input);
-  if (new Set(items.map(item => item.category)).size < 2) throw new Unavailable("このコースの練習例が不足しています。");
+  if (new Set(items.map(item => item.href)).size < 3 || new Set(items.map(item => item.category)).size < 2) {
+    throw new Unavailable("このコースの練習例が不足しています。公式マニュアルを確認してください。");
+  }
   const search = searchTerms(input.focus === "クロールの息継ぎ" ? "息継ぎ" : input.focus);
   const emphasis = input.focus ? items.find(item => item.name.includes(input.focus)) ??
-    items.find(item => search.some(term => term && item.name.includes(term))) : items[0];
+    items.find(item => snapshot.pages.some(page => page.title === item.name && page.plainText.includes(input.focus))) ??
+    search.flatMap(term => items.filter(item => term && item.name.includes(term)))[0] : items[0];
   if (!emphasis) throw new Unavailable("重点に合う公式の練習例がありません。別の重点を選んでください。");
   const others = items.filter(item => item.name !== emphasis.name);
   const supports = others.filter(item => item.category !== emphasis.category)
     .sort((a, b) => Number(b.name === "バタ足") - Number(a.name === "バタ足"));
-  const unit = Math.max(1, Math.round(input.minutes / 10));
-  const warmup = unit;
-  const work = unit * 2;
-  const core = input.minutes - warmup * 3 - work * 2;
+  const preparation = Math.min(5, Math.floor(input.minutes / 10));
+  const play = Math.min(8, Math.floor(input.minutes * 0.16));
+  const closing = Math.min(2, Math.max(1, Math.floor(input.minutes / 25)));
+  const lesson = input.minutes - preparation - play - closing;
+  const work = Math.max(1, Math.round(lesson * 8 / 35));
+  const core = Math.max(1, Math.round(lesson * 12 / 35));
+  const review = lesson - work * 2 - core;
   const rounds: Exercise[][] = Array.from({ length: input.count }, (_, index) => {
     const first = supports[index % supports.length];
-    const second = others.filter(item => item.name !== first.name);
+    const second = others.filter(item => item.href !== first.href);
     const next = second.find(item => index === 0 && item.name === "背面キック") ??
-      (second.length ? second[index % second.length] : first);
+      second[index % second.length];
     return [
-      { name: "開始確認", category: "準備", href: "", minutes: warmup },
+      { name: "全体挨拶・シャワー・準備", category: "準備", href: "", minutes: preparation },
       { ...first, minutes: work, ...(proposal ? { note: proposal.change } : {}) },
       { ...next, minutes: work },
       { ...emphasis, minutes: core, focus: true },
-      { ...emphasis, name: "重点の復習", minutes: warmup },
-      { name: "振り返り", category: "記録", href: "", minutes: warmup },
+      { name: "重点の復習", category: emphasis.category, href: emphasis.href, minutes: review },
+      { name: "遊び・片付け", category: "片付け", href: "", minutes: play },
+      { name: "挨拶", category: "終了", href: "", minutes: closing },
     ];
   });
   if (idea) {
@@ -142,12 +197,19 @@ export function validPlan(plan: Plan) {
   } else if (input.date && input.count !== 1) throw new BadInput();
   if (!Array.isArray(plan.rounds) || plan.rounds.length !== input.count) throw new BadInput();
   for (const row of plan.rounds) {
-    if (!Array.isArray(row) || row.length !== 6 || row.reduce((sum, item) => sum + integer(item.minutes, 1, 180), 0) !== input.minutes
+    if (!Array.isArray(row) || ![6, 7].includes(row.length) || row.reduce((sum, item) => sum + integer(item.minutes, 1, 180), 0) !== input.minutes
       || row.filter(item => item.focus).length !== 1 || new Set(row.slice(1, 4).map(item => item.category)).size < 2) throw new BadInput();
     for (const exercise of row) {
       cleanText(exercise.name, 250);
       cleanText(exercise.category, 250);
       if (exercise.note !== undefined) cleanText(exercise.note, 350);
+      if (exercise.guidance !== undefined) {
+        if (!Array.isArray(exercise.guidance) || exercise.guidance.length > 5) throw new BadInput();
+        for (const hint of exercise.guidance) {
+          cleanText(hint.label, 20);
+          cleanText(hint.text, 180);
+        }
+      }
       if (exercise.idea && !/^[a-f0-9]{32,64}$/.test(exercise.idea)) throw new BadInput();
       if (exercise.href && !/^\/(?:manual\/[^/?#]+|ideas\?topic=[a-f0-9]{64})$/.test(exercise.href)) throw new BadInput();
     }
@@ -256,7 +318,7 @@ export async function propose(input: Settings, saved: SavedPlan[], generate: Ask
   const result = await generate("前月の傾向を集約し、変更点と理由だけを提案する。原文や個人情報は引用しない。形式は {change:'変更点',reason:'理由'}。", { course: input.course, records });
   const change = cleanText(result.change, 200);
   const reason = cleanText(result.reason, 200);
-  if (!safeText(change) || !safeText(reason) || [change, reason].some(text => text.includes(input.group))) throw new Unavailable();
+  if (!safeText(change) || !safeText(reason) || emergencyWords.test(change + reason) || restrictedPractice.test(change + reason) || [change, reason].some(text => text.includes(input.group))) throw new Unavailable();
   return { change, reason };
 }
 
@@ -266,10 +328,12 @@ export async function replaceExercise(
   const exercises = plan.rounds[integer(round, 1, plan.count) - 1];
   const original = exercises[integer(index, 1, 3)];
   const swimmingName = (name: string) => name.replace(/\d+m/g, "");
+  if (emergencySearch(plan.focus, snapshot) || emergencySearch(original.name, snapshot)) throw new BadInput();
   if (!choices.includes(condition as typeof choices[number]) || !safePassage(plan.focus) || !safePassage(swimmingName(original.name))) throw new BadInput();
   const sameFocus = (name: string) => name === original.name ||
     (/(息継ぎ|呼吸|ブレス)/.test(original.name) && /(息継ぎ|呼吸|ブレス)/.test(name));
-  const alternatives = catalog(snapshot, plan).filter(item => safePassage(swimmingName(item.name)) && (!original.focus || sameFocus(item.name))
+  const used = new Set(exercises.slice(1, 4).filter(item => item !== original).map(item => item.href));
+  const alternatives = catalog(snapshot, plan).filter(item => !used.has(item.href) && safePassage(swimmingName(item.name)) && (!original.focus || sameFocus(item.name))
     && (condition !== "別の練習" || item.name !== original.name));
   const examples = eligibleIdeas(posts, Date.now()).filter(item => searchTerms(original.name).some(term => item.body.includes(term)));
   if (!alternatives.length) throw new Unavailable("条件に合う練習例がありません。");
@@ -280,12 +344,19 @@ export async function replaceExercise(
   );
   const next = alternatives[Number(answer.index)];
   const note = cleanText(answer.note, 250);
-  if (!next || !Number.isInteger(answer.index) || !safeText(note) || answer.minutes !== original.minutes
+  if (!next || !Number.isInteger(answer.index) || !safeText(note) || emergencyWords.test(note) || restrictedPractice.test(note) || answer.minutes !== original.minutes
     || (condition === "用具なし" && /板|ビート|用具|道具|ボール|浮き輪|フィン|プルブイ|パドル|チューブ/.test(next.name + note))) throw new Unavailable();
   const example = answer.exampleIndex === undefined ? undefined : examples[Number(answer.exampleIndex)];
   if (answer.exampleIndex !== undefined && (!example || !Number.isInteger(answer.exampleIndex))) throw new Unavailable();
   const replaced = { ...next, minutes: original.minutes, note, ...(original.focus ? { focus: true } : {}),
     ...(example ? { idea: example.id } : {}) };
-  const rounds = plan.rounds.map((items, i) => i === round - 1 ? items.map((item, j) => j === index ? replaced : item) : items);
+  const rounds = plan.rounds.map((items, i) => {
+    if (i !== round - 1) return items;
+    return items.map((item, j) => {
+      if (j === index) return replaced;
+      if (original.focus && item.name === "重点の復習") return { ...item, href: next.href, category: next.category };
+      return item;
+    });
+  });
   return validPlan({ ...plan, rounds });
 }

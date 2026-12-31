@@ -124,11 +124,18 @@ export function coachingCourseKeyFromParam(value: string | string[] | undefined)
   return COACHING_COURSE_DEFINITIONS.find((course) => course.key === candidate)?.key;
 }
 
+export function instructionPage(snapshot: ManualSnapshot) {
+  return snapshot.pages.find(page => page.id.replaceAll("-", "").toLowerCase() === "2a2399527efd80b1b8b4fb1ca374a875")
+    ?? snapshot.pages.find(page => page.title.trim() === "指導内容");
+}
+
 export function coachingCourses(snapshot: ManualSnapshot): { courses: CoachingCourse[]; hints: ManualPage[] } {
   const group = fieldManualGroups(snapshot).find((item) => item.key === "coaching");
   const pages = group?.pages ?? [];
+  const instruction = instructionPage(snapshot);
+  const nested = instruction ? descendants(snapshot, instruction) : [];
   const courses = COACHING_COURSE_DEFINITIONS.map(({ key, title }) => {
-    const page = pages.find((item) => item.title.trim() === title || item.title.trim().startsWith(`${title}コース`));
+    const page = [...pages, ...nested].find((item) => item.title.trim() === title || item.title.trim().startsWith(`${title}コース`));
     return { key, title, page, pages: page ? descendants(snapshot, page) : [] };
   });
   const courseIds = new Set(courses.flatMap((course) => [course.page?.id, ...course.pages.map((page) => page.id)].filter(Boolean)));

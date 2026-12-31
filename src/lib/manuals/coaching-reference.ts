@@ -47,7 +47,9 @@ export function coachingReferenceAssets(snapshot: ManualSnapshot): CoachingRefer
     block.type === "image" ? [{ page, block: block as ManualImageBlock }] : [],
   ));
   return COACHING_REFERENCE_FILES.map((reference) => {
-    const found = images.find(({ block }) => filenames(block).includes(reference.name));
+    const found = (reference.name === "hs-v4-map.svg"
+      ? images.find(({ block }) => filenames(block).includes("hs-v4-mapcopy.svg"))
+      : undefined) ?? images.find(({ block }) => filenames(block).includes(reference.name));
     return {
       ...reference,
       ...(found?.block.media.url ? { src: found.block.media.url } : {}),
