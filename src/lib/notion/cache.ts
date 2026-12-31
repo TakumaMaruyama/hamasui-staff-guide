@@ -1,22 +1,27 @@
 import type { ManualSnapshot } from "@/src/types/manual";
+import { initialBodyLifetime, manualIndex } from "./initial-manual";
 
 export type CacheSource = "fresh" | "cache" | "stale";
 export type CachedManualSnapshot = {
   snapshot: ManualSnapshot;
   source: CacheSource;
-  warning?: "refresh-cooldown" | "stale-fallback";
+  warning?: "refresh-cooldown" | "stale-fallback" | "initial" | "index" | "refreshing";
+  cooldown?: true;
 };
 
 export type ManualSnapshotCacheOptions = {
+  initial?: ManualSnapshot;
   ttlMs?: number;
   refreshCooldownMs?: number;
   automaticRetryCooldownMs?: number;
   now?: () => number;
 };
 
-/** Process-local on purpose: the initial product has no persistence requirement. */
+/** Each process starts its own refresh and shares pending requests between readers. */
 export class ManualSnapshotCache {
   private snapshot?: ManualSnapshot;
+  private initial = false;
+  private indexOnly = false;
   private loadedAt = 0;
   private lastManualRefreshAt = Number.NEGATIVE_INFINITY;
   private pending?: Promise<ManualSnapshot>;
@@ -28,11 +33,14 @@ export class ManualSnapshotCache {
   private readonly now: () => number;
 
   constructor({
+    initial,
     ttlMs = 5 * 60_000,
     refreshCooldownMs = 30_000,
     automaticRetryCooldownMs = 30_000,
     now = Date.now,
   }: ManualSnapshotCacheOptions = {}) {
+    this.snapshot = initial;
+    this.initial = !!initial;
     this.ttlMs = ttlMs;
     this.refreshCooldownMs = refreshCooldownMs;
     this.automaticRetryCooldownMs = automaticRetryCooldownMs;
@@ -41,10 +49,11 @@ export class ManualSnapshotCache {
 
   async get(loader: () => Promise<ManualSnapshot>, force = false): Promise<CachedManualSnapshot> {
     const time = this.now();
-    const isFresh = this.snapshot !== undefined && time - this.loadedAt < this.ttlMs;
+    const isFresh = !this.initial && this.snapshot !== undefined && time - this.loadedAt < this.ttlMs;
     if (!force && isFresh && !this.lastRefreshFailed) return { snapshot: this.snapshot!, source: "cache" };
     if (force && this.snapshot && time - this.lastManualRefreshAt < this.refreshCooldownMs) {
-      return { snapshot: this.snapshot, source: "cache", warning: "refresh-cooldown" };
+      const current = this.currentSnapshot();
+      return current.source === "stale" ? { ...current, cooldown: true } : { ...current, warning: "refresh-cooldown" };
     }
     if (
       !force
@@ -66,7 +75,7 @@ export class ManualSnapshotCache {
       const snapshot = await loading;
       return { snapshot, source: "fresh" };
     } catch (error) {
-      if (this.snapshot) return this.staleSnapshot();
+      if (this.snapshot) return this.currentSnapshot();
       throw error;
     }
   }
@@ -79,6 +88,7 @@ export class ManualSnapshotCache {
     void loading.then(
       (snapshot) => {
         this.snapshot = snapshot;
+        this.initial = false;
         this.loadedAt = this.now();
         this.lastRefreshFailed = false;
         this.lastRefreshFailedAt = Number.NEGATIVE_INFINITY;
@@ -94,17 +104,20 @@ export class ManualSnapshotCache {
   }
 
   private currentSnapshot(): CachedManualSnapshot {
+    if (this.initial) {
+      const expired = this.now() - Date.parse(this.snapshot!.syncedAt) >= initialBodyLifetime;
+      if (expired && !this.indexOnly) {
+        this.snapshot = manualIndex(this.snapshot!);
+        this.indexOnly = true;
+      }
+      return { snapshot: this.snapshot!, source: "stale", warning: this.indexOnly ? "index" : "initial" };
+    }
     if (!this.lastRefreshFailed) {
+      if (this.now() - this.loadedAt >= this.ttlMs) {
+        return { snapshot: this.snapshot!, source: "stale", warning: "refreshing" };
+      }
       return { snapshot: this.snapshot!, source: "cache" };
     }
-    return {
-      snapshot: this.snapshot!,
-      source: "stale",
-      warning: "stale-fallback",
-    };
-  }
-
-  private staleSnapshot(): CachedManualSnapshot {
     return {
       snapshot: this.snapshot!,
       source: "stale",

@@ -1,9 +1,32 @@
 import type { ManualBlock, ManualBreadcrumb, ManualLinkToPageBlock, ManualPage, ManualSnapshot } from "@/src/types/manual";
 import { ManualSnapshotCache, type CachedManualSnapshot } from "./cache";
+import { initialBodyLifetime, readInitialManual } from "./initial-manual";
 import { type NotionGateway, NotionSdkGateway, type NotionRecord } from "./gateway";
 import { blockFromNotion, blockTitle, createSlug, pageFromBlocks, richTextFromNotion, richTextToPlainText } from "./transform";
 
 const DEFAULT_MAX_DEPTH = 12;
+const PAGE_REUSE_MS = 1_500;
+
+function isUnavailable(error: unknown) {
+  const status = (error as { status?: number })?.status;
+  return status === 401 || status === 403 || status === 404 || status === 410;
+}
+
+function sourceParent(page: NotionRecord): string | undefined {
+  const parent = page.parent as NotionRecord | undefined;
+  if (!parent) return;
+  const type = parent.type;
+  if (type === "workspace" && parent.workspace === true) return "workspace";
+  if (type !== "page_id" && type !== "database_id" && type !== "data_source_id" && type !== "block_id") return;
+  const id = parent[type];
+  if (typeof id === "string" && id) return type + ":" + id.replaceAll("-", "").toLowerCase();
+}
+
+function assertReadable(page: NotionRecord) {
+  if (page.in_trash || page.archived || page.is_archived) {
+    throw Object.assign(new Error("Manual page unavailable"), { status: 404 });
+  }
+}
 
 export type NotionManualRepositoryOptions = {
   gateway: NotionGateway;
@@ -19,6 +42,12 @@ export class NotionManualRepository {
   private readonly cache: ManualSnapshotCache;
   private readonly maxDepth: number;
   private readonly now: () => Date;
+  private readonly unavailablePages = new Set<string>();
+  private readonly databasePages = new Map<string, string>();
+  private currentPages?: Map<string, ManualPage>;
+  private rootRead?: Promise<NotionRecord>;
+  private readonly revokedDuringRefresh = new Set<string>();
+  private readonly pendingPages = new Map<string, Promise<ManualPage>>();
 
   constructor({ gateway, rootPageId, cache = new ManualSnapshotCache(), maxDepth = DEFAULT_MAX_DEPTH, now = () => new Date() }: NotionManualRepositoryOptions) {
     this.gateway = gateway;
@@ -28,8 +57,132 @@ export class NotionManualRepository {
     this.now = now;
   }
 
-  getSnapshot(force = false): Promise<CachedManualSnapshot> {
-    return this.cache.get(() => this.fetchSnapshot(), force);
+  private revoke(id: string) {
+    this.unavailablePages.add(id);
+    this.revokedDuringRefresh.add(id);
+  }
+
+  private isVisible(page: ManualPage) {
+    if (this.currentPages) {
+      const latest = this.currentPages.get(page.id);
+      if (!latest || latest.sourceParent !== page.sourceParent) return false;
+    }
+    const ids = [this.rootPageId, page.id, ...page.breadcrumbs.map(parent => parent.id)];
+    return ids.every(id => !this.unavailablePages.has(id) && !this.unavailablePages.has(this.databasePages.get(id) ?? ""));
+  }
+
+  private async refresh() {
+    this.revokedDuringRefresh.clear();
+    this.rootRead = this.gateway.retrievePage(this.rootPageId).then(page => {
+      assertReadable(page);
+      return page;
+    }).catch(error => {
+      if (isUnavailable(error)) this.revoke(this.rootPageId);
+      throw error;
+    });
+    const snapshot = await this.fetchSnapshot(undefined, undefined, await this.rootRead);
+    this.setCurrentPages(snapshot);
+    for (const page of snapshot.pages) {
+      if (!this.revokedDuringRefresh.has(page.id)) this.unavailablePages.delete(page.id);
+    }
+    return snapshot;
+  }
+
+  private setCurrentPages(snapshot: ManualSnapshot) {
+    this.currentPages = new Map(snapshot.pages.map(page => [page.id, page]));
+    this.databasePages.clear();
+    this.pendingPages.clear();
+    const recordDatabases = (blocks: ManualBlock[]) => {
+      for (const block of blocks) {
+        if (block.type === "child_database") {
+          if (block.isLoaded && !this.revokedDuringRefresh.has(block.id)) this.unavailablePages.delete(block.id);
+          for (const child of block.children) {
+            if (child.type === "child_page") this.databasePages.set(child.pageId, block.id);
+          }
+        }
+        recordDatabases(block.children);
+      }
+    };
+    for (const page of snapshot.pages) recordDatabases(page.blocks);
+  }
+
+  async getSnapshot(force = false): Promise<CachedManualSnapshot> {
+    const data = await this.cache.get(() => this.refresh(), force);
+    if (!this.currentPages) this.setCurrentPages(data.snapshot);
+    if (data.warning === "initial" || data.warning === "index") {
+      // Share the first provider read with the crawl. Never expose an initial index
+      // before the current integration has confirmed access to its root.
+      const root = await this.rootRead;
+      const expected = data.snapshot.pages.find(page => page.id === this.rootPageId);
+      if (!root || !expected?.sourceParent || sourceParent(root) !== expected.sourceParent) {
+        this.revoke(this.rootPageId);
+      }
+    }
+    if (this.unavailablePages.has(this.rootPageId)) throw new Error("Manual root unavailable");
+    if (!this.unavailablePages.size) return data;
+    const pages = data.snapshot.pages.filter(page => this.isVisible(page));
+    const visible = new Set(pages.map(page => page.id));
+    const prune = (blocks: ManualBlock[]): ManualBlock[] => blocks.flatMap(block => {
+      if (block.type === "child_page" && !visible.has(block.pageId)) return [];
+      if (block.type === "link_to_page" && block.targetType === "page_id" && !visible.has(block.targetId)) return [];
+      if (block.type === "child_database" && this.unavailablePages.has(block.id)) return [];
+      return [{ ...block, children: prune(block.children) }];
+    });
+    return { ...data, snapshot: { ...data.snapshot, pages: pages.map(page => pageFromBlocks({ ...page, blocks: prune(page.blocks) })) } };
+  }
+
+  private async checkAccess(page: ManualPage, snapshot: ManualSnapshot) {
+    // A page can change parent or lose access while its nested blocks are being read.
+    const ids = new Set([page.id, ...page.breadcrumbs.map(item => item.id), this.rootPageId]);
+    await Promise.all([...ids].map(async id => {
+      const expected = snapshot.pages.find(item => item.id === id);
+      try {
+        const current = await this.gateway.retrievePage(id);
+        assertReadable(current);
+        if (!expected?.sourceParent || sourceParent(current) !== expected.sourceParent) {
+          throw Object.assign(new Error("Manual page moved"), { status: 404 });
+        }
+      } catch (error) {
+        if (isUnavailable(error)) this.revoke(id);
+        throw error;
+      }
+    }));
+  }
+
+  async getPage(data: CachedManualSnapshot, page: ManualPage, urgent = false): Promise<ManualPage | undefined> {
+    if (!this.isVisible(page)) return;
+    if (data.source !== "stale") return page;
+    let pending = this.pendingPages.get(page.id);
+    if (!pending) {
+      pending = this.fetchSnapshot(page, data.snapshot).then(async result => {
+        await this.checkAccess(page, data.snapshot);
+        return result.pages[0];
+      });
+      this.pendingPages.set(page.id, pending);
+      const clear = () => {
+        if (this.pendingPages.get(page.id) === pending) this.pendingPages.delete(page.id);
+      };
+      // A navigation and its prefetch often arrive just after one another.
+      void pending.then(() => { setTimeout(clear, PAGE_REUSE_MS).unref(); }, clear);
+    }
+    try {
+      const current = await pending;
+      return this.isVisible(page) ? current : undefined;
+    } catch (error) {
+      if (isUnavailable(error) || !this.isVisible(page)) return;
+      const age = this.now().getTime() - Date.parse(data.snapshot.syncedAt);
+      if (!urgent && data.warning === "initial" && age >= 0 && age < initialBodyLifetime
+          && page.sourceParent) {
+        try {
+          await this.checkAccess(page, data.snapshot);
+        } catch (accessError) {
+          if (isUnavailable(accessError)) return;
+          throw accessError;
+        }
+        return this.isVisible(page) ? page : undefined;
+      }
+      throw error;
+    }
   }
 
   async verifyPages(snapshot: ManualSnapshot, ids: string[]) {
@@ -42,7 +195,7 @@ export class NotionManualRepository {
     return true;
   }
 
-  private async fetchSnapshot(): Promise<ManualSnapshot> {
+  private async fetchSnapshot(single?: ManualPage, index?: ManualSnapshot, rootPage?: NotionRecord): Promise<ManualSnapshot> {
     const pages: ManualPage[] = [];
     const pageIds = new Set<string>();
     const pagesById = new Map<string, ManualPage>();
@@ -131,29 +284,63 @@ export class NotionManualRepository {
       if (existingPage) return existingPage;
       if (pageIds.has(pageId)) return undefined;
       pageIds.add(pageId);
-      const rawPage = retrievedPage ?? await this.gateway.retrievePage(pageId);
+      let rawPage: NotionRecord;
+      try {
+        rawPage = retrievedPage ?? await this.gateway.retrievePage(pageId);
+        assertReadable(rawPage);
+        if (single && (!single.sourceParent || sourceParent(rawPage) !== single.sourceParent)) {
+          throw Object.assign(new Error("Manual page moved"), { status: 404 });
+        }
+      } catch (error) {
+        if (isUnavailable(error)) this.revoke(pageId);
+        throw error;
+      }
       const title = pageTitle(rawPage, fallbackTitle || "無題のマニュアル");
-      const slug = uniqueSlug(title, pageId);
-      const breadcrumbs: ManualBreadcrumb[] = parent ? [...parent.breadcrumbs, { id: parent.id, title: parent.title, slug: parent.slug }] : [];
+      const slug = single?.slug ?? uniqueSlug(title, pageId);
+      const breadcrumbs: ManualBreadcrumb[] = single?.breadcrumbs ??
+        (parent ? [...parent.breadcrumbs, { id: parent.id, title: parent.title, slug: parent.slug }] : []);
 
-      const rawBlocks = await listAllChildren(pageId);
       const blocks: ManualBlock[] = [];
-      for (const rawBlock of rawBlocks) {
-        blocks.push(await fetchBlock(rawBlock, depth + 1, new Set()));
+      try {
+        const rawBlocks = await listAllChildren(pageId);
+        for (const rawBlock of rawBlocks) {
+          blocks.push(await fetchBlock(rawBlock, depth + 1, new Set()));
+        }
+      } catch (error) {
+        if (isUnavailable(error)) this.revoke(pageId);
+        throw error;
       }
 
       const manualPage = pageFromBlocks({
         id: pageId,
         title,
         slug,
-        ...(parent ? { parentId: parent.id } : {}),
+        ...(parent ? { parentId: parent.id } : single?.parentId ? { parentId: single.parentId } : {}),
         breadcrumbs,
+        sourceParent: sourceParent(rawPage),
         blocks,
         ...(typeof rawPage.last_edited_time === "string" ? { lastEditedTime: rawPage.last_edited_time } : {}),
       });
       pages.push(manualPage);
       pagesById.set(pageId, manualPage);
-      await attachLinkedPages(blocks, manualPage, depth);
+      if (single && index) {
+        const links = new Map(index.pages.map(item => [item.id, item]));
+        const attachKnownLinks = (items: ManualBlock[]) => {
+          for (const block of items) {
+            if (block.type === "child_page" || block.type === "link_to_page") {
+              const target = links.get(block.type === "child_page" ? block.pageId : block.targetId);
+              if (target && this.isVisible(target)) {
+                block.slug = target.slug;
+                block.title = target.title;
+              }
+            }
+            attachKnownLinks(block.children);
+          }
+        };
+        attachKnownLinks(blocks);
+      } else {
+        await attachLinkedPages(blocks, manualPage, depth);
+      }
       return manualPage;
     };
 
@@ -164,8 +351,12 @@ export class NotionManualRepository {
     ): Promise<void> => {
       for (const block of blocks) {
         if (block.type === "child_page") {
-          const childPage = await fetchPage(block.pageId, block.title, parent, depth + 1);
-          if (childPage) block.slug = childPage.slug;
+          try {
+            const childPage = await fetchPage(block.pageId, block.title, parent, depth + 1);
+            if (childPage) block.slug = childPage.slug;
+          } catch (error) {
+            if (!isUnavailable(error)) throw error;
+          }
           continue;
         }
 
@@ -173,8 +364,9 @@ export class NotionManualRepository {
           let rows: NotionRecord[];
           try {
             rows = await listDatabaseRows(block.id);
-          } catch {
-            // A database that is not shared with the integration remains available in Notion.
+          } catch (error) {
+            if (!isUnavailable(error)) throw error;
+            this.revoke(block.id);
             continue;
           }
 
@@ -198,8 +390,8 @@ export class NotionManualRepository {
                 pageId: childPage.id,
                 slug: childPage.slug,
               });
-            } catch {
-              // Keep other readable rows available when one page is not shared.
+            } catch (error) {
+              if (!isUnavailable(error)) throw error;
             }
           }
           continue;
@@ -235,7 +427,7 @@ export class NotionManualRepository {
       return blockFromNotion(rawBlock, children, childPageSlug);
     };
 
-    const root = await fetchPage(this.rootPageId, "スタッフマニュアル");
+    const root = await fetchPage(single?.id ?? this.rootPageId, single?.title ?? "スタッフマニュアル", undefined, 0, rootPage);
     if (!root) throw new Error("Unable to build the Notion root page");
 
     for (let index = 0; index < pageLinks.length; index += 1) {
@@ -245,7 +437,7 @@ export class NotionManualRepository {
         try {
           target = await fetchPage(block.targetId, "リンク先のマニュアル");
         } catch {
-          // An unavailable shortcut must not hide the rest of the manual.
+          // A broken shortcut must not hide the rest of the manual.
           continue;
         }
       }
@@ -266,6 +458,11 @@ export function getManualRepository(): NotionManualRepository {
   const token = process.env.NOTION_TOKEN;
   const rootPageId = process.env.NOTION_ROOT_PAGE_ID;
   if (!token || !rootPageId) throw new Error("Notion is not configured");
-  defaultRepository = new NotionManualRepository({ gateway: new NotionSdkGateway({ token }), rootPageId });
+  const initial = process.env.NODE_ENV === "production" ? readInitialManual(token, rootPageId) : undefined;
+  defaultRepository = new NotionManualRepository({
+    gateway: new NotionSdkGateway({ token }),
+    rootPageId,
+    cache: new ManualSnapshotCache({ initial }),
+  });
   return defaultRepository;
 }

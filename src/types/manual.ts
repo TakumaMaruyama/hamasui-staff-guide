@@ -159,6 +159,8 @@ export type ManualPage = {
   title: string;
   slug: string;
   parentId?: string;
+  /** The provider parent can differ from the manual navigation tree. */
+  sourceParent?: string;
   breadcrumbs: ManualBreadcrumb[];
   plainText: string;
   headings: ManualHeading[];

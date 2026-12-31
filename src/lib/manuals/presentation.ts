@@ -1,5 +1,5 @@
-import { isSafetyTitle } from "@/src/config/site";
-import { richTextToPlainText } from "@/src/lib/notion/transform";
+import { isSafetyTitle } from "../../config/site";
+import { richTextToPlainText } from "../notion/transform";
 import type { ManualBlock, ManualPage, ManualSnapshot } from "@/src/types/manual";
 
 export type ManualCategory = {

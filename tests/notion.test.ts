@@ -184,8 +184,8 @@ describe("Notion manual repository", () => {
     await cache.get(async () => first);
 
     now = 2;
-    await expect(cache.get(loader)).resolves.toMatchObject({ snapshot: first, source: "cache" });
-    await expect(cache.get(loader)).resolves.toMatchObject({ snapshot: first, source: "cache" });
+    await expect(cache.get(loader)).resolves.toMatchObject({ snapshot: first, source: "stale", warning: "refreshing" });
+    await expect(cache.get(loader)).resolves.toMatchObject({ snapshot: first, source: "stale", warning: "refreshing" });
     expect(loader).toHaveBeenCalledTimes(1);
 
     resolveRefresh({ ...first, syncedAt: "second" });
@@ -217,7 +217,7 @@ describe("Notion manual repository", () => {
     await cache.get(async () => first);
 
     now = 2;
-    await expect(cache.get(failedLoader)).resolves.toMatchObject({ source: "cache", snapshot: first });
+    await expect(cache.get(failedLoader)).resolves.toMatchObject({ source: "stale", warning: "refreshing", snapshot: first });
     await vi.waitFor(() => expect(failedLoader).toHaveBeenCalledTimes(1));
     await new Promise<void>((resolve) => setImmediate(resolve));
 

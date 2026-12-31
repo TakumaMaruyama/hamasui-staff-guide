@@ -3,6 +3,7 @@ import { guideAvailable } from "@/src/components/guide/availability";
 import Link from "next/link";
 import { LessonLinks } from "@/src/components/guide/feed";
 import type { Metadata } from "next";
+import { setTimeout as delay } from "node:timers/promises";
 import { ImageLightbox } from "@/src/components/image-lightbox";
 import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
 import { coachingReferenceAssets, type CoachingReferenceAsset } from "@/src/lib/manuals/coaching-reference";
@@ -12,7 +13,7 @@ import {
   instructionPage,
   type CoachingCourse,
 } from "@/src/lib/manuals/field-navigation";
-import { loadManualSnapshot } from "@/src/lib/manuals/server";
+import { loadCurrentPage, loadManualSnapshot } from "@/src/lib/manuals/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "指導を探す" };
@@ -40,16 +41,37 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
 
   const { snapshot, source, warning } = result.data;
   const { courses, hints } = coachingCourses(snapshot);
-  const references = coachingReferenceAssets(snapshot);
+  let references = coachingReferenceAssets(snapshot);
   const instruction = instructionPage(snapshot);
   const params = await searchParams;
   const selectedKey = coachingCourseKeyFromParam(params.course);
   const selectedCourse = courses.find((course) => course.key === selectedKey);
 
+  if (source === "stale") {
+    const requested = selectedCourse
+      ? references.filter(asset => asset.name === COURSE_REFERENCE_BY_KEY[selectedCourse.key])
+      : references.slice(0, 2);
+    const owners = new Set(requested.map(asset => asset.page?.slug).filter(Boolean));
+    const pages = snapshot.pages.filter(page => owners.has(page.slug));
+    if (pages.length) {
+      // An image owner can be the root of the manual. Keep the course links
+      // available while a slow media request continues in the background.
+      const loading = Promise.all(pages.map(page => loadCurrentPage(result.data, page)));
+      const current = await Promise.race([
+        loading,
+        delay(1_000, undefined, { ref: false }),
+      ]);
+      if (current) {
+        const refreshed = current.flatMap(item => item.ok && item.page ? [item.page] : []);
+        references = coachingReferenceAssets({ ...snapshot, pages: refreshed });
+      }
+    }
+  }
+
   return (
     <>
       {source === "stale" || warning === "stale-fallback" ? (
-        <StaleWarning syncedAt={snapshot.syncedAt} />
+        <StaleWarning syncedAt={snapshot.syncedAt} warning={warning} />
       ) : null}
       <div className="page-container standard-page coaching-page">
         <header className="standard-page__header">

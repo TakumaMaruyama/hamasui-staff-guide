@@ -1,4 +1,4 @@
-import { blockAnchorId } from "@/src/lib/manuals/presentation";
+import { blockAnchorId } from "./presentation";
 import type { ManualBlock, ManualPage, ManualSnapshot } from "@/src/types/manual";
 
 export type FieldManualGroupKey = "before" | "coaching" | "after" | "guardian" | "intro" | "other";

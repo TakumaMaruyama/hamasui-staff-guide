@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default async function ManualsPage() {
   const result = await loadManualSnapshot();
   if (!result.ok) return <div className="page-container page-container--state"><ManualUnavailable /></div>;
-  const { snapshot, source } = result.data;
+  const { snapshot, source, warning } = result.data;
   const root = snapshot.pages.find((page) => page.id === snapshot.rootPageId);
   const childrenByParent = new Map<string, ManualPage[]>();
   for (const page of snapshot.pages) {
@@ -27,7 +27,7 @@ export default async function ManualsPage() {
 
   return (
     <div className="page-container standard-page">
-      {source === "stale" ? <StaleWarning syncedAt={snapshot.syncedAt} /> : null}
+      {source === "stale" ? <StaleWarning syncedAt={snapshot.syncedAt} warning={warning} /> : null}
       <header className="standard-page__header">
         <h1>すべてのマニュアル</h1>
       </header>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { CachedManualSnapshot } from "@/src/lib/notion/cache";
 import { RetryButton } from "./retry-button";
 
 export function ManualUnavailable({ hasCache = false }: { hasCache?: boolean }) {
@@ -21,11 +22,16 @@ export function ManualUnavailable({ hasCache = false }: { hasCache?: boolean }) 
   );
 }
 
-export function StaleWarning({ syncedAt }: { syncedAt: string }) {
+export function StaleWarning({ syncedAt, warning }: {
+  syncedAt: string;
+  warning?: CachedManualSnapshot["warning"];
+}) {
+  const loading = warning === "initial" || warning === "index" || warning === "refreshing";
+  const date = new Date(syncedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" });
   return (
     <div className="stale-warning" role="status">
-      <strong>前回取得した内容を表示しています。</strong>
-      <span>最新情報を取得できませんでした。最終同期: {new Date(syncedAt).toLocaleString("ja-JP")}</span>
+      <strong>{warning === "index" ? "タイトル・見出しを表示中です。" : "前回取得した内容を表示しています。"}</strong>
+      <span>{loading ? "記事を開くとNotionの最新内容を確認します。" : "最新情報を取得できませんでした。"} 最終同期 {date}</span>
     </div>
   );
 }

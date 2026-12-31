@@ -12,7 +12,7 @@ export async function POST(request: Request) {
 
   try {
     const result = await getManualRepository().getSnapshot(true);
-    if (result.warning === "refresh-cooldown") {
+    if (result.cooldown || result.warning === "refresh-cooldown") {
       return NextResponse.json(
         { error: "更新の間隔が短すぎます。" },
         { status: 429, headers: { "Retry-After": "30" } },

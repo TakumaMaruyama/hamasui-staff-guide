@@ -1,8 +1,8 @@
 modules = ["nodejs-24"]
 
 [deployment]
-deploymentTarget = "vm"
-build = "npm run build"
+deploymentTarget = "autoscale"
+build = "npm run build:autoscale"
 run = "npm run start"
 ignorePorts = false
 

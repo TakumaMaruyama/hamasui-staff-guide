@@ -1,4 +1,4 @@
-import { richTextToPlainText } from "@/src/lib/notion/transform";
+import { richTextToPlainText } from "../notion/transform";
 import type { ManualBlock, ManualMediaBlock, ManualPage, ManualSnapshot } from "@/src/types/manual";
 
 export const COACHING_REFERENCE_FILES = [
@@ -22,9 +22,7 @@ function walk(blocks: ManualBlock[]): ManualBlock[] {
   return blocks.flatMap((block) => [block, ...walk(block.children)]);
 }
 
-type ManualImageBlock = ManualMediaBlock & { type: "image" };
-
-function filenames(block: ManualImageBlock): string[] {
+function filenames(block: ManualMediaBlock): string[] {
   const candidates = [block.media.name, block.media.url].filter((value): value is string => Boolean(value));
   return candidates.flatMap((candidate) => {
     const result = [candidate.split(/[?#]/, 1)[0] ?? candidate];
@@ -42,9 +40,15 @@ function filenames(block: ManualImageBlock): string[] {
   });
 }
 
+export function coachingReferenceName(block: ManualMediaBlock) {
+  const names = filenames(block);
+  if (names.includes("hs-v4-mapcopy.svg")) return "hs-v4-mapcopy.svg";
+  return COACHING_REFERENCE_FILES.find(asset => names.includes(asset.name))?.name;
+}
+
 export function coachingReferenceAssets(snapshot: ManualSnapshot): CoachingReferenceAsset[] {
   const images = snapshot.pages.flatMap((page) => walk(page.blocks).flatMap((block) =>
-    block.type === "image" ? [{ page, block: block as ManualImageBlock }] : [],
+    block.type === "image" ? [{ page, block }] : [],
   ));
   return COACHING_REFERENCE_FILES.map((reference) => {
     const found = (reference.name === "hs-v4-map.svg"

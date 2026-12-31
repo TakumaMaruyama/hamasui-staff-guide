@@ -5,7 +5,7 @@ import { ManualArticle } from "@/src/components/manual-article";
 import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
 import { pageBySlug, pageNavigation } from "@/src/lib/manuals/presentation";
 import { internalManualLinks } from "@/src/lib/manuals/notion-page-links";
-import { loadManualSnapshot } from "@/src/lib/manuals/server";
+import { loadCurrentPage, loadManualSnapshot } from "@/src/lib/manuals/server";
 
 export const dynamic = "force-dynamic";
 
@@ -14,13 +14,17 @@ type ManualPageProps = { params: Promise<{ slug: string }> };
 const loadManualPage = cache(async (slug: string) => {
   const loaded = await loadManualSnapshot();
   if (!loaded.ok) return { ok: false as const };
-  const { snapshot, source } = loaded.data;
-  const page = pageBySlug(snapshot, slug);
+  const { snapshot } = loaded.data;
+  const indexed = pageBySlug(snapshot, slug);
+  if (!indexed) return { ok: true as const, page: undefined };
+  const current = await loadCurrentPage(loaded.data, indexed);
+  if (!current.ok) return current;
+  const page = current.page;
   return {
     ok: true as const,
     page,
     pageLinks: internalManualLinks(snapshot),
-    source,
+    fallback: current.fallback,
     navigation: page ? pageNavigation(snapshot, page) : undefined,
     syncedAt: snapshot.syncedAt,
   };
@@ -41,7 +45,7 @@ export default async function ManualPage({ params }: ManualPageProps) {
   if (!loaded.page || !loaded.navigation) notFound();
   return (
     <>
-      {loaded.source === "stale" ? <StaleWarning syncedAt={loaded.syncedAt} /> : null}
+      {loaded.fallback ? <StaleWarning syncedAt={loaded.syncedAt} /> : null}
       <ManualArticle
         page={loaded.page}
         pageLinks={loaded.pageLinks}

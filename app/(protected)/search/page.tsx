@@ -26,14 +26,15 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const query = (rawQuery ?? "").slice(0, 120);
   const loaded = await loadManualSnapshot();
   if (!loaded.ok) return <div className="page-container page-container--state"><ManualUnavailable /></div>;
-  const { snapshot, source } = loaded.data;
+  const { snapshot, source, warning } = loaded.data;
   const results = query.trim() ? officialSearch(snapshot, query) : [];
+  const indexOnly = warning === "index";
   const safety = query.trim() && emergencySearch(query, snapshot);
   const emergency = safety && (!restrictedPractice.test(query) || emergencyWords.test(query.normalize("NFKC")));
 
   return (
     <div className="page-container standard-page search-page">
-      {source === "stale" ? <StaleWarning syncedAt={snapshot.syncedAt} /> : null}
+      {source === "stale" ? <StaleWarning syncedAt={snapshot.syncedAt} warning={warning} /> : null}
       <SearchScrollRestoration query={query} />
       <header className="standard-page__header">
         <h1>マニュアルを探す</h1>
@@ -65,11 +66,11 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                       {result.page.breadcrumbs.map((crumb) => crumb.title).join(" / ") || "マニュアル"}
                     </span>
                     <strong>{result.page.title}</strong>
-                    <p>
+                    {(!indexOnly || result.matchedIn === "heading") && <p>
                       {result.excerptParts.map((part, index) =>
                         part.highlighted ? <mark key={index}>{part.text}</mark> : part.text,
                       )}
-                    </p>
+                    </p>}
                   </SearchResultLink>
                 </li>
               ))}
@@ -92,7 +93,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         </div>
       )}
       {safety && !emergency && <p className="guide-notice">実施の条件と安全上の注意を公式マニュアルで確認してください。</p>}
-      {query.trim() && !safety && guideAvailable() && <>
+      {query.trim() && !safety && source !== "stale" && guideAvailable() && <>
         <Feed query={query} />
         <Answers query={query} key={query} />
       </>}

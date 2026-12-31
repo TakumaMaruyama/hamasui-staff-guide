@@ -67,7 +67,7 @@ async function HomeContent() {
   return (
     <>
       {source === "stale" || warning === "stale-fallback" ? (
-        <StaleWarning syncedAt={snapshot.syncedAt} />
+        <StaleWarning syncedAt={snapshot.syncedAt} warning={warning} />
       ) : null}
 
       <div className="page-container home-content">
