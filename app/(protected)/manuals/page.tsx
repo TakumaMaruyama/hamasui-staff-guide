@@ -29,9 +29,7 @@ export default async function ManualsPage() {
     <div className="page-container standard-page">
       {source === "stale" ? <StaleWarning syncedAt={snapshot.syncedAt} /> : null}
       <header className="standard-page__header">
-        <p className="eyebrow">マニュアル一覧</p>
         <h1>すべてのマニュアル</h1>
-        <p>Notionの並び順と親子関係を保ったまま表示しています。</p>
       </header>
       <SearchForm compact />
       <div className="manual-tree">
@@ -55,7 +53,7 @@ function ManualTreeItem({
   const children = childrenByParent.get(page.id) ?? [];
   return (
     <div className="manual-tree__branch">
-      <Link className="manual-tree__item" href={`/manual/${encodeURIComponent(page.slug)}`} style={{ "--tree-depth": depth } as React.CSSProperties}>
+      <Link className={depth === 0 ? "manual-tree__item manual-tree__item--root" : "manual-tree__item"} href={`/manual/${encodeURIComponent(page.slug)}`} style={{ "--tree-depth": depth } as React.CSSProperties}>
         <span aria-hidden="true">{depth === 0 ? "水" : "└"}</span>
         <span><strong>{page.title}</strong><small>{formatDate(page.lastEditedTime) ?? "更新日不明"}</small></span>
         <span aria-hidden="true">→</span>

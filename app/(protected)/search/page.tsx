@@ -1,3 +1,4 @@
+import { guideAvailable } from "@/src/components/guide/availability";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
@@ -43,7 +44,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         <span>言い換え候補</span>
         {searchTerms(query).slice(1).map(term => <Link key={term} href={"/search?q=" + encodeURIComponent(term)}>{term}</Link>)}
       </div>}
-      {emergency && <div className="guide-panel">
+      {emergency && <div className="guide-panel search-emergency">
         <Link href="/emergency">安全・緊急対応の公式手順を見る</Link>
       </div>}
       {query.trim() ? (
@@ -91,7 +92,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         </div>
       )}
       {safety && !emergency && <p className="guide-notice">実施の条件と安全上の注意を公式マニュアルで確認してください。</p>}
-      {query.trim() && !safety && <>
+      {query.trim() && !safety && guideAvailable() && <>
         <Feed query={query} />
         <Answers query={query} key={query} />
       </>}

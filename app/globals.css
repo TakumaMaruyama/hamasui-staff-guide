@@ -6,24 +6,24 @@
   --navy-950: #071b2e;
   --navy-900: #0b2742;
   --navy-800: #123d5b;
-  --blue-700: #08779a;
-  --blue-600: #0792b5;
-  --blue-100: #dff5f7;
-  --blue-50: #eefafb;
+  --blue-700: #006b78;
+  --blue-600: #008e9e;
+  --blue-100: #d7f3f3;
+  --blue-50: #edfafa;
   --ink: #142b3c;
-  --muted: #5c6f7d;
-  --line: #d6e3e8;
-  --line-strong: #b7cad2;
+  --muted: #486273;
+  --line: #d5e4e8;
+  --line-strong: #abc4cd;
   --surface: #ffffff;
-  --background: #f4f8fa;
+  --background: #f7fbfc;
   --warning: #b43e20;
   --warning-soft: #fff4ee;
   --warning-line: #efb39f;
   --focus: #f2a900;
   --shadow: 0 10px 28px rgba(7, 27, 46, 0.08);
-  --radius-lg: 20px;
-  --radius-md: 14px;
-  --content-width: 1080px;
+  --radius-lg: 16px;
+  --radius-md: 10px;
+  --content-width: 1120px;
 }
 
 * {
@@ -42,10 +42,11 @@ body {
   overflow-x: hidden;
   background: var(--background);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI",
+  font-family: "Hiragino Sans", "Yu Gothic UI",
     "Yu Gothic", Meiryo, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  font-variant-numeric: tabular-nums;
 }
 
 .skip-link {
@@ -129,7 +130,7 @@ video {
   position: sticky;
   z-index: 40;
   top: 0;
-  min-height: 68px;
+  min-height: 60px;
   border-bottom: 1px solid rgba(183, 202, 210, 0.8);
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(14px);
@@ -140,7 +141,7 @@ video {
   align-items: center;
   justify-content: space-between;
   width: min(100%, var(--content-width));
-  min-height: 68px;
+  min-height: 60px;
   margin: 0 auto;
   padding: 0 18px;
 }
@@ -202,7 +203,7 @@ video {
   left: 0;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  min-height: 68px;
+  min-height: 60px;
   padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--line-strong);
   background: rgba(255, 255, 255, 0.98);
@@ -212,7 +213,7 @@ video {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 64px;
+  min-height: 60px;
   border-top: 3px solid transparent;
   color: var(--navy-800);
   text-decoration: none;
@@ -232,8 +233,7 @@ video {
 .page-container {
   width: min(100%, var(--content-width));
   margin: 0 auto;
-  padding-right: 18px;
-  padding-left: 18px;
+  padding-inline: 16px;
 }
 
 .page-container--state {
@@ -249,47 +249,6 @@ video {
   padding-bottom: 40px;
 }
 .home-workspace { display: grid; gap: 18px; }
-.home-tools {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--line);
-  border-block: 1px solid var(--line);
-}
-.home-tools a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 50px;
-  color: var(--navy-900);
-  background: white;
-  text-decoration: none;
-  font-size: clamp(.78rem, 3.65vw, 1rem);
-  font-weight: 750;
-}
-.home-tools a:last-child { color: #9e3922; }
-.home-coaching-panel { margin-top: 20px; }
-.home-coaching-panel .section-heading { align-items: baseline; margin-bottom: 8px; }
-.home-coaching-panel .section-heading h2 { font-size: 1.1rem; }
-.home-coaching-panel .section-heading a { font-size: .84rem; }
-.home-course-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: var(--blue-100);
-  border-radius: 7px;
-}
-.home-course-grid a {
-  display: grid;
-  min-height: 48px;
-  padding: 0 2px;
-  place-items: center;
-  font-weight: 750;
-  font-size: clamp(.8rem, 3.65vw, 1rem);
-  color: var(--navy-900);
-  text-decoration: none;
-}
-.home-course-grid a + a { border-left: 1px solid #b8dbe1; }
-.home-tools a:hover, .home-course-grid a:hover { background: var(--blue-50); }
 .home-priority-guides { display: grid; align-content: start; }
 .home-priority-guides a {
   display: flex;
@@ -602,7 +561,7 @@ video {
 }
 
 .standard-page {
-  padding-top: 42px;
+  padding-top: 24px;
   padding-bottom: 72px;
 }
 
@@ -786,7 +745,7 @@ video {
   border-bottom: 1px solid var(--warning-line);
   background: var(--warning-soft);
   color: #6c392a;
-  font-size: 0.78rem;
+  font-size: 0.94rem;
   line-height: 1.55;
 }
 
@@ -852,7 +811,7 @@ video {
 .manual-loading {
   width: min(100%, var(--content-width));
   margin: 0 auto;
-  padding: 28px 18px 80px;
+  padding: 16px 16px 80px;
 }
 
 .manual-loading__hero,
@@ -887,9 +846,9 @@ video {
 }
 
 .manual-page {
-  width: min(100%, 1180px);
+  width: min(100%, var(--content-width));
   margin: 0 auto;
-  padding: 28px 18px 80px;
+  padding: 16px 16px 80px;
 }
 
 .breadcrumbs {
@@ -922,7 +881,7 @@ video {
 
 .manual-page__header {
   max-width: 820px;
-  margin-top: 25px;
+  margin-top: 12px;
   padding-bottom: 26px;
   border-bottom: 1px solid var(--line);
 }
@@ -1324,7 +1283,7 @@ video {
 }
 
 .toc-list {
-  font-size: 0.78rem;
+  font-size: 0.94rem;
   line-height: 1.55;
 }
 
@@ -1358,7 +1317,7 @@ video {
   display: flex;
   align-items: flex-start;
   flex-direction: column;
-  min-height: 76px;
+  min-height: 72px;
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -1544,7 +1503,7 @@ video {
 }
 
 .field-manual-section {
-  scroll-margin-top: 88px;
+  scroll-margin-top: 12px;
 }
 
 .field-page-grid {
@@ -1857,13 +1816,6 @@ video {
   font-weight: 800;
 }
 
-.coaching-course-nav {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 16px;
-}
-
 .coaching-page .standard-page__header > p:not(.eyebrow) {
   margin-top: 10px;
 }
@@ -1887,43 +1839,8 @@ video {
   background: var(--blue-50);
 }
 
-.coaching-course-nav a {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  flex-direction: column;
-  min-height: 70px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  background: white;
-  color: var(--navy-900);
-  text-decoration: none;
-}
-
-.coaching-course-nav a[aria-current="page"] {
-  border-color: var(--blue-700);
-  background: var(--blue-50);
-  box-shadow: inset 0 0 0 1px var(--blue-700);
-}
-
-.coaching-course-nav strong,
-.coaching-course-nav small {
-  display: block;
-}
-
-.coaching-course-nav strong {
-  font-size: 0.95rem;
-}
-
-.coaching-course-nav small {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 0.68rem;
-}
-
 .coaching-course {
-  scroll-margin-top: 90px;
+  scroll-margin-top: 12px;
   padding: 17px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -2020,8 +1937,6 @@ video {
   margin-top: 15px;
 }
 
-.home-course-grid a,
-.coaching-course-nav a,
 .coaching-skill-grid a,
 .field-page-grid a,
 .child-page-link {
@@ -2034,10 +1949,6 @@ video {
 }
 
 @media (min-width: 680px) {
-  .coaching-course-nav {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
   .field-action-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -2082,7 +1993,7 @@ video {
 @media (min-width: 860px) {
   .site-header,
   .site-header__inner {
-    min-height: 76px;
+    min-height: 72px;
   }
 
   .desktop-nav {
@@ -2100,8 +2011,8 @@ video {
     border-radius: 9px;
     background: transparent;
     color: var(--navy-800);
-    font-size: 0.78rem;
-    font-weight: 800;
+    font-size: 0.925rem;
+    font-weight: 700;
     text-decoration: none;
   }
 
@@ -2118,21 +2029,6 @@ video {
     min-height: calc(100vh - 76px);
     padding-bottom: 0;
   }
-
-  .home-content { padding-top: 28px; }
-  .home-workspace {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
-    column-gap: 48px;
-    row-gap: 24px;
-    align-items: start;
-  }
-  .home-workspace .guide-panel { grid-column: 2; grid-row: 1 / span 3; }
-  .home-workspace .manual-preference-lists { grid-column: 1; }
-  .home-coaching-panel { margin-top: 30px; }
-  .home-coaching-panel .section-heading h2 { font-size: 1.25rem; }
-  .home-priority-guides { grid-column: 1; }
-  .home-tools a { min-height: 56px; }
-  .home-course-grid a { min-height: 54px; }
 
   .field-command-panel {
     padding: 24px;
@@ -2169,11 +2065,11 @@ video {
 
   .standard-page,
   .manual-page {
-    padding-top: 58px;
+    padding-top: 36px;
   }
 
   .manual-layout {
-    grid-template-columns: minmax(0, 820px) 220px;
+    grid-template-columns: minmax(0, 1fr) 220px;
   }
 
   .desktop-toc {
@@ -2190,8 +2086,8 @@ video {
   .desktop-toc > p {
     margin: 0 0 10px;
     color: var(--navy-900);
-    font-size: 0.78rem;
-    font-weight: 900;
+    font-size: 1rem;
+    font-weight: 800;
   }
 
   .desktop-toc .toc-list {

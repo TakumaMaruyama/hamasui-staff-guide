@@ -1,3 +1,4 @@
+import { guideAvailable } from "@/src/components/guide/availability";
 import Link from "next/link";
 import { Composer } from "@/src/components/guide/composer";
 import { blockAnchorId, formatDate } from "@/src/lib/manuals/presentation";
@@ -26,6 +27,9 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
   const updatedAt = formatDate(page.lastEditedTime, true);
   const pageSummary = { id: page.id, title: page.title, slug: page.slug };
   const sectionLinks = quickLinks ?? coachingSectionLinks(page);
+  const hasMoreHeadings = page.headings.some(heading =>
+    !sectionLinks.some(link => link.href === `#${blockAnchorId(heading.id)}`),
+  );
   return (
     <div className={`manual-page manual-page--${tone}`}>
       <ManualAnchorBehavior />
@@ -45,7 +49,6 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
       </nav>
 
       <header className="manual-page__header">
-        <p className="eyebrow">マニュアル</p>
         <h1>{page.title}</h1>
         <div className="manual-page__meta">
           {updatedAt ? <span>最終更新: {updatedAt}</span> : <span>更新日は取得できません</span>}
@@ -62,7 +65,7 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
         <nav className="manual-quick-links" aria-label="このページの重要項目">
           {sectionLinks.map((link) => (
             link.href ? (
-              <a href={link.href} key={`${link.label}-${link.href}`}>{link.label}</a>
+              <a className={link.label.includes("安全") ? "safety-link" : undefined} href={link.href} key={`${link.label}-${link.href}`}>{link.label}</a>
             ) : (
               <span aria-disabled="true" key={link.label}>{link.label}</span>
             )
@@ -70,9 +73,9 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
         </nav>
       ) : null}
 
-      {page.headings.length > 0 ? (
+      {hasMoreHeadings ? (
         <details className="mobile-toc">
-          <summary>このページの目次</summary>
+          <summary>{sectionLinks.length > 0 ? "すべての見出し" : "このページの目次"}</summary>
           <TableOfContents page={page} />
         </details>
       ) : null}
@@ -85,7 +88,7 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
           <ManualBlocks blocks={page.blocks} pageTitle={page.title} pageSlug={page.slug} pageLinks={pageLinks} />
         </article>
 
-        {page.headings.length > 0 ? (
+        {hasMoreHeadings ? (
           <aside className="desktop-toc" aria-label="このページの目次">
             <p>このページ</p>
             <TableOfContents page={page} />
@@ -109,7 +112,7 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
       ) : null}
 
       <SearchReturn />
-      {tone !== "emergency" && page.title.trim() !== "緊急時対応" &&
+      {tone !== "emergency" && page.title.trim() !== "緊急時対応" && guideAvailable() &&
         <div className="guide-panel"><Composer target={page.slug} articleTitle={page.title} /></div>}
       <div className="manual-footer-actions">
         <SyncButton />

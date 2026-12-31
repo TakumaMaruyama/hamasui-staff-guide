@@ -21,13 +21,14 @@ export function SearchForm({ defaultValue = "", compact = false }: SearchFormPro
         子どもの様子・業務から探す
       </label>
       <div className="search-form__row">
+        <span className="guide-icon guide-icon--search" aria-hidden="true" />
         <input
           id={compact ? "header-search" : "manual-search"}
           type="search"
           name="q"
           maxLength={120}
           defaultValue={defaultValue}
-          placeholder="例：息継ぎで前の手が沈む、初日"
+          placeholder="例：息継ぎ、顔つけが怖い"
         />
         <button type="submit">検索</button>
       </div>

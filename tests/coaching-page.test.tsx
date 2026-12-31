@@ -19,6 +19,7 @@ const pages = [
   page("intermediate", "中級", "root"),
   page("advanced", "上級", "root"),
   page("challenge", "チャレンジ", "root"),
+  page("hint", "コース共通の声かけ", "root"),
 ];
 
 const snapshot: ManualSnapshot = {
@@ -87,6 +88,20 @@ describe("指導を探す画面", () => {
     expect(html).toContain("course=challenge");
     expect(html).not.toContain("顔つけ");
     expect(html.indexOf("指導の全体像を見る")).toBeLessThan(html.indexOf('aria-label="コースを選ぶ"'));
+  });
+
+  it("記録機能が未設定でも指導のヒントを開ける", async () => {
+    vi.stubEnv("GUIDE_ENABLED", undefined);
+    try {
+      const { default: CoachingPage } = await import("../app/(protected)/coaching/page");
+      const html = renderToStaticMarkup(await CoachingPage({ searchParams: Promise.resolve({}) }));
+      expect(html).toContain("コース共通の声かけ");
+      expect(html).toContain('href="/manual/hint"');
+      expect(html).not.toContain('href="/monthly"');
+      expect(html).not.toContain('href="/reflection"');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("選択したコースのNotion資料と種目だけを表示する", async () => {

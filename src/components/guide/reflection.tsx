@@ -174,7 +174,7 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
       receipt.published ? "振り返りを保存し、匿名で新着に共有しました。" : "記録は保存済みです。新着への共有を確認できません。"}</strong>
     <div className="guide-actions">
       {!receipt.published && <button type="button" disabled={busy} onClick={() => save(saved)}>{receipt.retryPublication ? "共有を再試行" : "共有状況を確認"}</button>}
-      {receipt.published && !cancelled && remaining > 0 && <button type="button" disabled={busy} onClick={cancel}>
+      {receipt.published && !cancelled && remaining > 0 && <button type="button" disabled={busy} className="guide-undo" onClick={cancel}>
         共有を取り消す（残り{remaining}秒）
       </button>}
       <Link href="/#latest">新着を見る</Link>
@@ -183,7 +183,7 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
     {error && <p role="alert">{error}</p>}
   </div>;
 
-  return <form onChange={() => { key.current = ""; setError(""); onLock(false); onEdit(); }} onSubmit={event => {
+  return <form className="review-form" onChange={() => { key.current = ""; setError(""); onLock(false); onEdit(); }} onSubmit={event => {
     event.preventDefault();
     if (dateProblem || !observation.trim()) return;
     const fields = new FormData(event.currentTarget);
@@ -220,10 +220,12 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
           <input type="radio" name="level" required value={level} />{level}
         </label>)}
       </fieldset>
-      <label>{noteNames[0]}（必須）
-        <textarea name="note" required value={observation} maxLength={600} onChange={event => setObservation(event.target.value)} />
-      </label>
-      <label>{noteNames[1]}（任意）<textarea name="note" maxLength={600} /></label>
+      <div className="review-notes">
+        <label>{noteNames[0]}（必須）
+          <textarea name="note" required value={observation} maxLength={600} onChange={event => setObservation(event.target.value)} />
+        </label>
+        <label>{noteNames[1]}（任意）<textarea name="note" maxLength={600} /></label>
+      </div>
       {plan && round && <details className="guide-history">
         <summary>練習ごとの評価（任意）</summary>
         {plan.rounds[round - 1].map((item, index) => <label key={index} className="guide-score">

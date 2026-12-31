@@ -1,3 +1,5 @@
+import { CourseLanes } from "@/src/components/course-lanes";
+import { guideAvailable } from "@/src/components/guide/availability";
 import Link from "next/link";
 import { LessonLinks } from "@/src/components/guide/feed";
 import type { Metadata } from "next";
@@ -51,15 +53,15 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
       ) : null}
       <div className="page-container standard-page coaching-page">
         <header className="standard-page__header">
-          <p className="eyebrow">水泳指導</p>
           <h1>指導を探す</h1>
-          <p>{selectedCourse
+          <Link className="coaching-search" href="/search">
+            <span className="guide-icon guide-icon--search" aria-hidden="true" />子どもの様子から探す
+          </Link>
+          <p className={selectedCourse ? "sr-only" : undefined}>{selectedCourse
             ? `${selectedCourse.title}コースの種目から、確認したい指導を選んでください。`
             : "担当するコースを選ぶと、必要な種目だけを確認できます。"}</p>
         </header>
 
-        <LessonLinks />
-        <Link href="/search">子どもの様子から探す</Link>
         <details className="coaching-reference" id="coaching-map">
           <summary>指導の全体像を見る</summary>
           <p>昇級はすべての基準を満たし、本人に次の級へ進みたい気持ちがあることが条件です。</p>
@@ -69,18 +71,7 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
           </div>
         </details>
 
-        <nav className="coaching-course-nav" aria-label="コースを選ぶ">
-          {courses.map((course) => (
-            <Link
-              href={{ pathname: "/coaching", query: { course: course.key } }}
-              key={course.key}
-              aria-current={course.key === selectedCourse?.key ? "page" : undefined}
-            >
-              <strong>{course.title}</strong>
-              <small>{course.pages.length > 0 ? `${course.pages.length}種目` : "種目を確認"}</small>
-            </Link>
-          ))}
-        </nav>
+        <CourseLanes courses={courses} selected={selectedCourse?.key} />
 
         {selectedCourse ? (
           <SelectedCourse
@@ -90,20 +81,15 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
           />
         ) : null}
 
+        {guideAvailable() && <LessonLinks />}
         <section className="home-section coaching-hints" aria-labelledby="coaching-hints-title">
           <div className="section-heading">
-            <div>
-              <p className="eyebrow">コース共通</p>
-              <h2 id="coaching-hints-title">指導のヒント</h2>
-            </div>
+            <h2 id="coaching-hints-title">指導のヒント</h2>
           </div>
           {hints.length > 0 ? (
             <div className="field-page-grid">
               {hints.map((page) => (
-                <Link
-                  href={`/manual/${encodeURIComponent(page.slug)}`}
-                  key={page.id}
-                >
+                <Link href={`/manual/${encodeURIComponent(page.slug)}`} key={page.id}>
                   <strong>{page.title}</strong>
                   <span aria-hidden="true">→</span>
                 </Link>
@@ -133,10 +119,7 @@ function SelectedCourse({
       aria-labelledby="selected-course-title"
     >
       <header className="coaching-course__header">
-        <div>
-          <p>選択中のコース</p>
-          <h2 id="selected-course-title">{course.title}</h2>
-        </div>
+        <h2 id="selected-course-title">{course.title}コース</h2>
         {course.page ? (
           <Link href={`/manual/${encodeURIComponent(course.page.slug)}`}>
             コース概要
@@ -152,27 +135,28 @@ function SelectedCourse({
         )}
       </div>
 
-      <div className="coaching-step-heading">
-        <p className="eyebrow">STEP 2</p>
-        <h3>確認する種目を選ぶ</h3>
-      </div>
-
-      {course.pages.length > 0 ? (
-        <div className="coaching-skill-grid">
-          {course.pages.map((page) => (
-            <Link
-              href={`/manual/${encodeURIComponent(page.slug)}`}
-              key={page.id}
-            >
-              <strong>{page.title}</strong>
-              <span aria-hidden="true">→</span>
-            </Link>
-          ))}
+      <div className="coaching-skills">
+        <div className="coaching-step-heading">
+          <h3>確認する種目を選ぶ</h3>
         </div>
-      ) : (
-        <p className="empty-state">該当するマニュアルはありません。</p>
-      )}
 
+        {course.pages.length > 0 ? (
+          <div className="coaching-skill-grid">
+            {course.pages.map((page) => (
+              <Link
+                href={`/manual/${encodeURIComponent(page.slug)}`}
+                key={page.id}
+              >
+                <strong>{page.title}</strong>
+                <span aria-hidden="true">→</span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="empty-state">該当するマニュアルはありません。</p>
+        )}
+
+      </div>
     </section>
   );
 }

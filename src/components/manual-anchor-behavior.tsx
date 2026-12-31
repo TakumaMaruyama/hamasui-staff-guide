@@ -78,18 +78,35 @@ export function SearchReturn() {
 
 export function SearchScrollRestoration({ query }: { query: string }) {
   useEffect(() => {
+    let observer: ResizeObserver | undefined;
+    const stop = () => observer?.disconnect();
     const restore = () => {
+      stop();
       const saved = searchPosition();
       returnedAnswers = undefined;
       try { sessionStorage.removeItem(SEARCH_SCROLL_KEY); } catch { return; }
       if (!saved) return;
-      if (saved.query === query) window.requestAnimationFrame(() => window.scrollTo({ top: saved.y, behavior: "instant" }));
+      if (saved.query !== query) return;
+      // The feed may still be loading when the search page has mounted.
+      // Restore again if the initial document was too short for the saved offset.
+      observer = new ResizeObserver(() => {
+        window.scrollTo({ top: saved.y, behavior: "instant" });
+        if (window.scrollY >= saved.y - 1) stop();
+      });
+      observer.observe(document.body);
     };
     const timeout = window.setTimeout(restore, 0);
+    window.addEventListener("wheel", stop);
+    window.addEventListener("pointerdown", stop);
+    window.addEventListener("keydown", stop);
     window.addEventListener("pageshow", restore);
     window.addEventListener("popstate", restore);
     return () => {
       window.clearTimeout(timeout);
+      stop();
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("pointerdown", stop);
+      window.removeEventListener("keydown", stop);
       window.removeEventListener("pageshow", restore);
       window.removeEventListener("popstate", restore);
     };

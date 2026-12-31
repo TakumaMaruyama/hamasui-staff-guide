@@ -1,3 +1,5 @@
+import { CourseLanes } from "@/src/components/course-lanes";
+import { guideAvailable } from "@/src/components/guide/availability";
 import Link from "next/link";
 import { Feed } from "@/src/components/guide/feed";
 import type { Metadata } from "next";
@@ -38,6 +40,7 @@ async function HomeContent() {
   }
 
   const { snapshot, source, warning } = result.data;
+  const enabled = guideAvailable();
   const groups = fieldManualGroups(snapshot);
   const { courses } = coachingCourses(snapshot);
   const coachingReferences = coachingReferenceAssets(snapshot);
@@ -50,6 +53,10 @@ async function HomeContent() {
   const newcomerPage = snapshot.pages.find((page) => {
     const title = normalizeTitle(page.title);
     return title.includes("新人スタッフ") && title.includes("初日の流れ");
+  });
+  const lessonGuides = ["レッスン準備", "基本方針", "片付け"].flatMap(title => {
+    const page = snapshot.pages.find(item => item.title.trim() === title);
+    return page ? [page] : [];
   });
   const trainingPage = snapshot.pages.find(page => /研修/.test(page.title));
   const mapPage = instructionPage(snapshot) ?? snapshot.pages.find((page) => {
@@ -64,27 +71,32 @@ async function HomeContent() {
       ) : null}
 
       <div className="page-container home-content">
-        <div className="home-search"><SearchForm /></div>
         <div className="home-workspace">
           <div className="home-instruction">
-            <nav className="home-tools" aria-label="レッスンと安全">
-              <Link href="/reflection">振り返り</Link>
-              <Link href="/monthly">メニュー例作成</Link>
-              <Link href="/emergency"><span>安全・<wbr />緊急対応</span></Link>
-            </nav>
             <section className="home-coaching-panel" aria-labelledby="home-coaching-title">
               <div className="section-heading">
                 <h2 id="home-coaching-title">指導を探す</h2>
                 <Link href="/coaching">コースの全体像</Link>
               </div>
-              <div className="home-course-grid">
-                {courses.map(course => (
-                  <Link href={{ pathname: "/coaching", query: { course: course.key } }} key={course.key}>
-                    {course.title}
+              <div className="home-search"><SearchForm /></div>
+              <CourseLanes courses={courses} />
+            </section>
+            {enabled && (
+              <nav className="home-tools" aria-label="レッスン">
+                <Link href="/monthly"><span className="guide-icon guide-icon--calendar" aria-hidden="true" />メニュー例作成</Link>
+                <Link href="/reflection"><span className="guide-icon guide-icon--memo" aria-hidden="true" />振り返り</Link>
+              </nav>
+            )}
+            {lessonGuides.length > 0 && (
+              <nav className="lesson-guides" aria-label="レッスン前後の確認">
+                {lessonGuides.map(page => (
+                  <Link key={page.id} href={`/manual/${encodeURIComponent(page.slug)}`}>
+                    {page.title}
+                    <span aria-hidden="true">→</span>
                   </Link>
                 ))}
-              </div>
-            </section>
+              </nav>
+            )}
             <nav className="home-priority-guides" aria-label="すぐに開くガイド">
               <Link href={newcomerPage ? `/manual/${encodeURIComponent(newcomerPage.slug)}` : "/search?q=%E6%96%B0%E4%BA%BA%E3%82%B9%E3%82%BF%E3%83%83%E3%83%95%20%E5%88%9D%E6%97%A5%E3%81%AE%E6%B5%81%E3%82%8C"}>
                 新人スタッフ｜初日の流れ
@@ -96,32 +108,34 @@ async function HomeContent() {
                 昇級・指導内容マップ
               </Link>
             </nav>
-
           </div>
-          <section className="field-command-panel" aria-labelledby="field-command-title">
-            <div className="section-heading">
-              <div>
-                <h2 id="field-command-title">指導以外の業務</h2>
-              </div>
-            </div>
+          <div className="home-sidebar">
+            {OPERATION_FIELD_LINKS.some(item => groups.some(group => group.key === item.key && group.pages.length)) && (
+              <section className="field-command-panel" aria-labelledby="field-command-title">
+                <div className="section-heading">
+                  <h2 id="field-command-title">指導以外の業務</h2>
+                </div>
 
-            <div className="field-action-grid">
-              {OPERATION_FIELD_LINKS.map((item) => {
-                const group = groups.find((candidate) => candidate.key === item.key);
-                return (
-                  <Link className="field-action-card" href={item.href} key={item.key}>
-                    <span>
-                      <strong>{item.label}</strong>
-                      <small>{group?.pages.length ?? 0}件</small>
-                    </span>
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-          <Feed />
-          <ManualPreferenceLists pages={pageSummaries} />
+                <div className="field-action-grid">
+                  {OPERATION_FIELD_LINKS.map((item) => {
+                    const group = groups.find((candidate) => candidate.key === item.key);
+                    if (!group?.pages.length) return null;
+                    return (
+                      <Link className="field-action-card" href={item.href} key={item.key}>
+                        <span>
+                          <strong>{item.label}</strong>
+                          <small>{group.pages.length}件</small>
+                        </span>
+                        <span aria-hidden="true">→</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+            <ManualPreferenceLists pages={pageSummaries} />
+            {enabled && <Feed />}
+          </div>
         </div>
 
         {OPERATION_FIELD_LINKS.map((item) => (

@@ -10,8 +10,8 @@ import { SearchResultLink } from "../search-result-link";
 
 export function LessonLinks() {
   return <nav className="guide-links" aria-label="レッスン">
-    <Link href="/monthly">メニュー例作成</Link>
-    <Link href="/reflection">振り返り</Link>
+    <Link href="/monthly"><span aria-hidden="true" className="guide-icon guide-icon--calendar" />メニュー例作成</Link>
+    <Link href="/reflection"><span aria-hidden="true" className="guide-icon guide-icon--memo" />振り返り</Link>
   </nav>;
 }
 

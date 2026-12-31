@@ -62,7 +62,7 @@ export function Composer({ target = "", parent, articleTitle, onChange }: {
   }
   if (receipt) return <div className="guide-success" role="status">
     <strong>{isPrivate ? "匿名で管理者だけに送りました。" : parent ? "試した結果を匿名で報告しました。" : "匿名で新着に投稿しました。"}</strong>
-    {remaining > 0 && <button type="button" disabled={busy} onClick={() => submit(true)}>取り消す（残り{remaining}秒）</button>}
+    {remaining > 0 && <button type="button" disabled={busy} className="guide-undo" onClick={() => submit(true)}>取り消す（残り{remaining}秒）</button>}
     {error && <p>{error}</p>}
     {!remaining && <button type="button" onClick={() => {
       setReceipt(undefined); setBody(""); setOpen(false); setPrivate(false); key.current = ""; setError("");
@@ -85,7 +85,10 @@ export function Composer({ target = "", parent, articleTitle, onChange }: {
         }} />
       </label>
       <small>氏名や個人が特定できる情報は書かないでください。</small>
-      <p>{isPrivate ? "管理者だけが読みます。個別の返信はありません。" : "送信直後にスタッフ全員へ公開されます。"}送信後60秒間はこの画面で取り消せます。</p>
+      <p className="guide-notice">
+        <strong>{isPrivate ? "管理者だけが読みます。個別の返信はありません。" : "送信直後にスタッフ全員へ公開されます。"}</strong>
+        送信後60秒間はこの画面で取り消せます。
+      </p>
       <button className="guide-primary" disabled={busy || !body.trim()}>
         {busy ? "送信中…" : isPrivate ? "管理者だけに送る（匿名）" : "スタッフ全員に送る（匿名）"}
       </button>

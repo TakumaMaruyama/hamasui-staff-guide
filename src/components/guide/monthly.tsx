@@ -16,6 +16,14 @@ const situationalHints = [
   { label: "後半に疲れる", hint: "どこから泳ぎが崩れるかを見て、短い区間で様子を確認します。", query: "途中で疲れる" },
 ];
 
+function LessonTimeline({ minutes }: { minutes: number[] }) {
+  return <div className="lesson-timeline" aria-hidden="true">
+    {minutes.map((duration, index) => (
+      <span key={index} style={{ flexGrow: duration }} />
+    ))}
+  </div>;
+}
+
 type Draft = { plan: Plan; signature: string };
 type DraftResult = { draft: Draft; adjusted?: Draft; proposal?: Proposal; trendError?: boolean };
 type Change = { round: number; index: number; condition: string; candidate?: Draft };
@@ -53,7 +61,10 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
   }, []);
 
   useEffect(() => {
-    if (current) resultRef.current?.focus();
+    if (current && resultRef.current) {
+      resultRef.current.focus({ preventScroll: true });
+      resultRef.current.scrollIntoView({ block: "start", behavior: "instant" });
+    }
   }, [current]);
 
   useEffect(() => {
@@ -107,7 +118,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
         }}>{planLabel(plan)} <span className="guide-version">版{records.length - index}</span></button>)}
       </details>}
       {idea && <p><Link href={"/ideas?topic=" + encodeURIComponent(idea)}>選んだアイデアを確認</Link> ・ 公式の練習に合う場合に案へ取り入れます。</p>}
-      <form onSubmit={event => {
+      <form className="menu-form" onSubmit={event => {
         event.preventDefault();
         if (calendar.error) return;
         void run(async () => {
@@ -117,7 +128,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
         });
       }}>
         <fieldset disabled={busy}>
-          <legend>レッスンの条件</legend>
+          <legend className="sr-only">レッスンの条件</legend>
           <fieldset className="guide-options">
             <legend>作成する回数</legend>
             {[4, 1].map(count => <label key={count}>
@@ -147,7 +158,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
             <ol>{calendar.dates.map((value, i) => <li key={value}>第{i + 1}回 <strong>{dateLabel(value)}</strong></li>)}</ol>
             {calendar.skipped.map(({ date, reason }) => <p key={date}>{dateLabel(date)}は{reason}のためお休みです。</p>)}
           </div>}
-          <div className="guide-fields">
+          <div className="guide-fields menu-conditions">
             <label>人数<input type="number" required min={1} max={100} value={options.people || ""} onChange={event => {
               setPeopleEdited(true);
               edit({ people: Number(event.target.value) });
@@ -182,19 +193,24 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
             </div>)}
           </fieldset>
         </details>
-        {options.minutes === 50 && <p>全体挨拶・シャワー・準備5分、レッスン35分、遊び・片付け8分、挨拶2分</p>}
-        <p>50分のときの合計距離の目安は約{distance[options.course]}m。子どもの様子に合わせて調整してください。</p>
+        {options.minutes === 50 && <div className="lesson-preview">
+          <LessonTimeline minutes={[5, 35, 8, 2]} />
+          <p>全体挨拶・シャワー・準備5分、レッスン35分、遊び・片付け8分、挨拶2分</p>
+        </div>}
+        {options.minutes === 50 && <p>合計距離の目安は約{distance[options.course]}m。子どもの様子に合わせて調整してください。</p>}
         <small>クラス名を選ぶと、前月の振り返りを活用できます。保存にはクラス名が必要です。</small>
         <button className="guide-primary" disabled={busy || !!calendar.error}>{busy ? "確認中…" : "メニュー例を作る"}</button>
         {error && !current && <p role="alert">{error}</p>}
       </form>
       <Composer target="monthly" />
     </section>
-    {drafts && current && plan && <section className="guide-panel" ref={resultRef} tabIndex={-1}>
-      <h2>{planLabel(plan)}</h2>
+    {drafts && current && plan && <section className="guide-panel menu-result" ref={resultRef} tabIndex={-1}>
+      <h2>{planLabel(plan).split(" ・ ").map((part, index) => (
+        <span key={index}>{index > 0 && " ・ "}{part}</span>
+      ))}</h2>
       <p>{plan.people}人 ・ 各回{plan.minutes}分</p>
       {plan.rounds[0].length === 7 && <>
-        <p>50分のときの合計距離の目安は約{distance[plan.course]}m。子どもの様子に合わせて調整してください。</p>
+        {plan.minutes === 50 && <p>合計距離の目安は約{distance[plan.course]}m。子どもの様子に合わせて調整してください。</p>}
         <p>{plan.people === 1 ? "一人ずつ動きを確認し、休憩を取りながら進めます。" :
           plan.people <= 4 ? "一人ずつ動きを見て、試した直後に声をかけます。" :
           "全員を見守れる範囲で、" + Math.ceil(plan.people / 2) + "人と" + Math.floor(plan.people / 2) + "人の2組に分け、待つ組の位置も確認します。"}</p>
@@ -219,7 +235,8 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           {saved ? <Link href={"/reflection?plan=" + saved + (plan.count === 1 ? "" : "&round=" + (i + 1))}>{plan.count === 1 ? "振り返る" : "この回を振り返る"}</Link> :
             <small>保存後に振り返れます</small>}
         </div>
-        <ol>{row.map((exercise, j) => <li key={j}>
+        <LessonTimeline minutes={row.map(item => item.minutes)} />
+        <ol>{row.map((exercise, j) => <li key={j} className={exercise.focus ? "guide-focus" : undefined}>
           <b>{exercise.minutes}分</b>
           <div>{exercise.href ? <Link href={exercise.href}>{exercise.name}</Link> : exercise.name}
             {exercise.focus && <small> ・ 重点</small>}
