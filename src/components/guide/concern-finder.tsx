@@ -8,6 +8,26 @@ import { normalizeSearchText } from "@/src/lib/search";
 
 const pageSize = 8;
 
+const answerHeading = /^(見るところ|試すこと|声かけ|確認|進め方|声かけ・合図|伝え方の例|次の対応)\u3000(.+)$/;
+
+function ConcernAnswer({ answer }: { answer: string }) {
+  const sections: { heading?: string; lines: string[] }[] = [];
+  for (const line of answer.split(/\r?\n/)) {
+    const match = line.match(answerHeading);
+    if (match) sections.push({ heading: match[1], lines: [match[2]] });
+    else if (sections.length) sections[sections.length - 1].lines.push(line);
+    else sections.push({ lines: [line] });
+  }
+  return <div className="concern-answer">
+    {sections.map(({ heading, lines }, index) => (
+      <div key={index}>
+        {heading && <h3>{heading}</h3>}
+        <p>{lines.join("\n")}</p>
+      </div>
+    ))}
+  </div>;
+}
+
 export function ConcernFinder({ entries }: { entries: Concern[] }) {
   const [params, setParams] = useState(() => new URLSearchParams());
   useEffect(() => {
@@ -65,7 +85,7 @@ export function ConcernFinder({ entries }: { entries: Concern[] }) {
               </button>
               <div id={"answer-" + item.id} hidden={selected !== item.id}>
                 {item.urgent && <Link className="concern-urgent" href="/emergency">安全・緊急時対応を確認 →</Link>}
-                <p>{item.answer}</p>
+                <ConcernAnswer answer={item.answer} />
                 {item.links.map(link => <Link key={link.href} href={link.href}>{link.title}を開く →</Link>)}
               </div>
             </article>

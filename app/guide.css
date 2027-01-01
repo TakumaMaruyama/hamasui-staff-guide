@@ -951,7 +951,9 @@ h1, h2, h3, h4 {
 .concern-question button small { display: block; color: var(--muted); font-size: .875rem; }
 .concern-question button[aria-expanded="true"] { color: #006873; }
 .concern-question > div { padding: 14px 16px; border-radius: 0 0 11px 11px; background: #e3f5f5; }
-.concern-question p { white-space: pre-line; line-height: 1.75; }
+.concern-answer > div + div { margin-top: 16px; }
+.concern-answer h3 { font-size: 1rem; font-weight: 700; line-height: 1.45; margin-bottom: 4px; }
+.concern-answer p { white-space: pre-line; line-height: 1.75; }
 .concern-finder a { display: flex; align-items: center; min-height: 48px; color: #006873; font-weight: 700; }
 .concern-finder .concern-urgent { color: #a13915; }
 .concern-more { margin-top: 16px; width: 100%; }
