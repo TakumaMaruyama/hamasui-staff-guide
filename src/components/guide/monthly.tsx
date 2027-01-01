@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { choices, courses, defaults, distance, focusOptions, planLabel, roundDate, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
+import { choices, courses, defaults, distance, focusOptions, situationOptions, planLabel, roundDate, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
 import { dateLabel, nextOpenDay, schedule, todayJst, classNames } from "@/src/lib/guide/dates";
 import { DateFields } from "./date-fields";
 import { ClassName } from "./class-name";
@@ -24,11 +24,11 @@ function LessonTimeline({ minutes }: { minutes: number[] }) {
   </div>;
 }
 
-type Draft = { plan: Plan; signature: string };
-type DraftResult = { draft: Draft; adjusted?: Draft; proposal?: Proposal; trendError?: boolean };
+type Draft = { plan: Plan; signature?: string };
+type DraftResult = { draft: Draft; linksOnly?: boolean; adjusted?: Draft; proposal?: Proposal; trendError?: boolean };
 type Change = { round: number; index: number; condition: string; candidate?: Draft };
 
-export function Monthly({ course, idea }: { course: Course; idea?: string }) {
+export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea?: string; recordsEnabled: boolean }) {
   const [records, setRecords] = useState<SavedPlan[]>([]);
   const [date, setDate] = useState(() => nextOpenDay(todayJst()));
   const [dateEdited, setDateEdited] = useState(false);
@@ -50,15 +50,16 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
   const running = useRef(false);
   const [dirty, setDirty] = useState(false);
   const [situations, setSituations] = useState<string[]>([]);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(recordsEnabled && dirty);
 
   useEffect(() => {
+    if (!recordsEnabled) return;
     let active = true;
     send<{ plans: SavedPlan[] }>("plans").then(result => {
       if (active) setRecords(result.plans);
     }).catch(error => { if (active) setError(errorText(error)); });
     return () => { active = false; };
-  }, []);
+  }, [recordsEnabled]);
 
   useEffect(() => {
     if (current && resultRef.current) {
@@ -105,6 +106,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
   }
 
   const plan = current?.plan;
+  const articleLink = recordsEnabled ? {} : { target: "_blank", rel: "noopener noreferrer" };
   const calendar = schedule(date, options.count, options.group.trim());
   return <>
     <section className="guide-panel">
@@ -122,7 +124,15 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
         event.preventDefault();
         if (calendar.error) return;
         void run(async () => {
-          const answer = await send<DraftResult>("draft", { ...options, idea });
+          if (!recordsEnabled) {
+            setCurrent(undefined);
+            setDrafts(undefined);
+          }
+          const { course, month, date, minutes, count, people, focus } = options;
+          const answer = recordsEnabled
+            ? await send<DraftResult>("draft", { ...options, idea })
+            : await send<{ plan: Plan; linksOnly: boolean }>("preview", { course, month, date, minutes, count, people, focus })
+              .then(({ plan, linksOnly }) => ({ draft: { plan }, linksOnly }));
           setDrafts(answer);
           select(answer.draft);
         });
@@ -142,11 +152,11 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
               setFocus("");
               edit({ course, people: peopleEdited ? options.people : defaults(course).people, focus: "" });
             }}>{courses.map(course => <option key={course}>{course}</option>)}</select></label>
-            <ClassName onChange={group => {
+            {recordsEnabled && <ClassName onChange={group => {
               const next = !dateEdited && classNames.includes(group) ? nextOpenDay(todayJst(), group) : date;
               setDate(next);
               edit({ group, date: next, month: next.slice(0, 7) });
-            }} />
+            }} />}
           </div>
           <DateFields label={options.count === 1 ? "日付" : "初回の日付"} date={date} error={calendar.error} onChange={value => {
             setDateEdited(true);
@@ -171,11 +181,10 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
             }}>
               <option value="">おまかせ</option>
               {focusOptions[options.course].map(item => <option key={item}>{item}</option>)}
-              {options.course === "初級" && <><option>顔を水につけるのが怖い</option><option>仰向けが怖い</option></>}
-              {options.course === "中級" && <option>息継ぎで前の手が沈む</option>}
-              <option>その他</option>
+              {situationOptions[options.course].map(item => <option key={item}>{item}</option>)}
+              {recordsEnabled && <option>その他</option>}
             </select></label>
-            {focus === "その他" && <label>様子や重点を入力<input placeholder="例：息継ぎで前の手が沈む" value={customFocus} required maxLength={80} pattern=".*\S.*" onChange={event => {
+            {recordsEnabled && focus === "その他" && <label>様子や重点を入力<input placeholder="例：息継ぎで前の手が沈む" value={customFocus} required maxLength={80} pattern=".*\S.*" onChange={event => {
               setCustomFocus(event.target.value);
               edit({ focus: event.target.value });
             }} /></label>}
@@ -198,11 +207,11 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           <p>全体挨拶・シャワー・準備5分、レッスン35分、遊び・片付け8分、挨拶2分</p>
         </div>}
         {options.minutes === 50 && <p>合計距離の目安は約{distance[options.course]}m。子どもの様子に合わせて調整してください。</p>}
-        <small>クラス名を選ぶと、前月の振り返りを活用できます。保存にはクラス名が必要です。</small>
+        {recordsEnabled && <small>クラス名を選ぶと、前月の振り返りを活用できます。保存にはクラス名が必要です。</small>}
         <button className="guide-primary" disabled={busy || !!calendar.error}>{busy ? "確認中…" : "メニュー例を作る"}</button>
         {error && !current && <p role="alert">{error}</p>}
       </form>
-      <Composer target="monthly" />
+      {recordsEnabled && <Composer target="monthly" />}
     </section>
     {drafts && current && plan && <section className="guide-panel menu-result" ref={resultRef} tabIndex={-1}>
       <h2>{planLabel(plan).split(" ・ ").map((part, index) => (
@@ -215,6 +224,8 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           plan.people <= 4 ? "一人ずつ動きを見て、試した直後に声をかけます。" :
           "全員を見守れる範囲で、" + Math.ceil(plan.people / 2) + "人と" + Math.floor(plan.people / 2) + "人の2組に分け、待つ組の位置も確認します。"}</p>
       </>}
+      {!recordsEnabled && <p>種目名を選ぶと、公式記事が別タブで開きます。</p>}
+      {drafts.linksOnly && <p>標準の練習例です。指導のポイントと安全上の注意は各記事で確認してください。</p>}
       {drafts.trendError && <p>前月の分析を利用できません。通常案を表示しています。</p>}
       {drafts.proposal && drafts.adjusted && <aside className="guide-notice">
         <h3>前月の振り返りから</h3>
@@ -225,30 +236,30 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           <button type="button" disabled={busy} onClick={() => select(drafts.draft)}>通常案に戻す</button>
         </div>
       </aside>}
-      <p>{plan.reason ? "前月の提案を反映中" : "通常案"} ・ 重点 {plan.rounds[0][3].name}</p>
+      <p>{recordsEnabled && (plan.reason ? "前月の提案を反映中 ・ " : "通常案 ・ ")}重点 {plan.rounds[0][3].name}</p>
       {plan.focus && plan.focus !== plan.rounds[0][3].name && <p>選んだ様子・重点 {plan.focus}</p>}
       {plan.rounds.map((row, i) => <section className="guide-round" key={i}>
         <div className="section-heading">
           <h3>{plan.count === 1 ? "練習内容" : "第" + (i + 1) + "回"}
             {plan.count > 1 && roundDate(plan, i) && " ・ " + dateLabel(roundDate(plan, i)!)} ・ {plan.minutes}分
           </h3>
-          {saved ? <Link href={"/reflection?plan=" + saved + (plan.count === 1 ? "" : "&round=" + (i + 1))}>{plan.count === 1 ? "振り返る" : "この回を振り返る"}</Link> :
-            <small>保存後に振り返れます</small>}
+          {recordsEnabled && (saved ? <Link href={"/reflection?plan=" + saved + (plan.count === 1 ? "" : "&round=" + (i + 1))}>{plan.count === 1 ? "振り返る" : "この回を振り返る"}</Link> :
+            <small>保存後に振り返れます</small>)}
         </div>
         <LessonTimeline minutes={row.map(item => item.minutes)} />
         <ol>{row.map((exercise, j) => <li key={j} className={exercise.focus ? "guide-focus" : undefined}>
           <b>{exercise.minutes}分</b>
-          <div>{exercise.href ? <Link href={exercise.href}>{exercise.name}</Link> : exercise.name}
+          <div>{exercise.href ? <Link href={exercise.href} {...articleLink}>{exercise.name}</Link> : exercise.name}
             {exercise.focus && <small> ・ 重点</small>}
             {exercise.note && <p>{exercise.note}</p>}
             {exercise.guidance?.length ? <details className="guide-history">
               <summary>指導のヒント</summary>
               {exercise.guidance.map(({ label, text }) => <p key={label}><strong>{label}</strong> {text}</p>)}
-              <Link href={exercise.href}>原文で安全上の注意を確認</Link>
+              <Link href={exercise.href} {...articleLink}>原文で安全上の注意を確認</Link>
             </details> : null}
             {exercise.idea && <p><Link href={"/ideas?topic=" + exercise.idea}>スタッフの工夫を開く</Link></p>}
           </div>
-          {current.signature && j >= 1 && j <= 3 && <button type="button" disabled={busy} onClick={() => {
+          {recordsEnabled && current.signature && j >= 1 && j <= 3 && <button type="button" disabled={busy} onClick={() => {
             setChange({ round: i + 1, index: j, condition: choices[0] });
             setError("");
           }}>変更</button>}
@@ -274,8 +285,8 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           </div>}
         </li>)}</ol>
       </section>)}
-      {!plan.group && <p>クラス名を入力し、案を作り直すと保存できます。</p>}
-      {saved ? <div className="guide-success" role="status" ref={savedRef} tabIndex={-1}>
+      {recordsEnabled && !plan.group && <p>クラス名を入力し、案を作り直すと保存できます。</p>}
+      {recordsEnabled && (saved ? <div className="guide-success" role="status" ref={savedRef} tabIndex={-1}>
         <strong>{current.signature ? "メニュー例を保存しました。" : "保存済みのメニュー例です。"}</strong>
         {plan.count === 1 && <Link href={"/reflection?plan=" + saved}>振り返りを入力する</Link>}
       </div> :
@@ -286,7 +297,7 @@ export function Monthly({ course, idea }: { course: Course; idea?: string }) {
           setSaved(id);
           setDirty(false);
           setRecords(items => [{ id, plan, feedback: [] }, ...items.filter(item => item.id !== id)]);
-        })}>メニュー例を保存</button>}
+        })}>メニュー例を保存</button>)}
       {error && !change && <p role="alert">{error}</p>}
     </section>}
   </>;

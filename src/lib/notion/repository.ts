@@ -22,6 +22,18 @@ function sourceParent(page: NotionRecord): string | undefined {
   if (typeof id === "string" && id) return type + ":" + id.replaceAll("-", "").toLowerCase();
 }
 
+function pageTitle(page: NotionRecord, fallback: string) {
+  const properties = page.properties && typeof page.properties === "object" ? (page.properties as NotionRecord) : {};
+  for (const property of Object.values(properties)) {
+    const source = property && typeof property === "object" ? (property as NotionRecord) : {};
+    if (source.type === "title") {
+      const title = richTextToPlainText(richTextFromNotion(source.title));
+      if (title) return title;
+    }
+  }
+  return fallback;
+}
+
 function assertReadable(page: NotionRecord) {
   if (page.in_trash || page.archived || page.is_archived) {
     throw Object.assign(new Error("Manual page unavailable"), { status: 404 });
@@ -131,10 +143,14 @@ export class NotionManualRepository {
     return { ...data, snapshot: { ...data.snapshot, pages: pages.map(page => pageFromBlocks({ ...page, blocks: prune(page.blocks) })) } };
   }
 
-  private async checkAccess(page: ManualPage, snapshot: ManualSnapshot) {
-    // A page can change parent or lose access while its nested blocks are being read.
-    const ids = new Set([page.id, ...page.breadcrumbs.map(item => item.id), this.rootPageId]);
-    await Promise.all([...ids].map(async id => {
+  async checkAccess(pages: ManualPage[], snapshot: ManualSnapshot, verifyTitles = false) {
+    // Check shared ancestors once, including the root of shortcut targets.
+    const ids = new Set([this.rootPageId]);
+    for (const page of pages) {
+      ids.add(page.id);
+      for (const parent of page.breadcrumbs) ids.add(parent.id);
+    }
+    const unchanged = await Promise.all([...ids].map(async id => {
       const expected = snapshot.pages.find(item => item.id === id);
       try {
         const current = await this.gateway.retrievePage(id);
@@ -142,11 +158,17 @@ export class NotionManualRepository {
         if (!expected?.sourceParent || sourceParent(current) !== expected.sourceParent) {
           throw Object.assign(new Error("Manual page moved"), { status: 404 });
         }
+        if (verifyTitles && pages.some(page => page.id === id) && pageTitle(current, "") !== expected.title) {
+          throw new Error("Manual title changed");
+        }
+        return !!expected.lastEditedTime && current.last_edited_time === expected.lastEditedTime;
       } catch (error) {
         if (isUnavailable(error)) this.revoke(id);
         throw error;
       }
     }));
+    if (pages.some(page => !this.isVisible(page))) throw new Error("Manual page unavailable");
+    return unchanged.every(Boolean);
   }
 
   async getPage(data: CachedManualSnapshot, page: ManualPage, urgent = false): Promise<ManualPage | undefined> {
@@ -155,7 +177,7 @@ export class NotionManualRepository {
     let pending = this.pendingPages.get(page.id);
     if (!pending) {
       pending = this.fetchSnapshot(page, data.snapshot).then(async result => {
-        await this.checkAccess(page, data.snapshot);
+        await this.checkAccess([page], data.snapshot);
         return result.pages[0];
       });
       this.pendingPages.set(page.id, pending);
@@ -174,7 +196,7 @@ export class NotionManualRepository {
       if (!urgent && data.warning === "initial" && age >= 0 && age < initialBodyLifetime
           && page.sourceParent) {
         try {
-          await this.checkAccess(page, data.snapshot);
+          await this.checkAccess([page], data.snapshot);
         } catch (accessError) {
           if (isUnavailable(accessError)) return;
           throw accessError;
@@ -224,18 +246,6 @@ export class NotionManualRepository {
         cursor = page.hasMore ? page.nextCursor : undefined;
       } while (cursor);
       return blocks;
-    };
-
-    const pageTitle = (page: NotionRecord, fallback: string) => {
-      const properties = page.properties && typeof page.properties === "object" ? (page.properties as NotionRecord) : {};
-      for (const property of Object.values(properties)) {
-        const source = property && typeof property === "object" ? (property as NotionRecord) : {};
-        if (source.type === "title") {
-          const title = richTextToPlainText(richTextFromNotion(source.title));
-          if (title) return title;
-        }
-      }
-      return fallback;
     };
 
     const listDatabaseRows = (databaseId: string): Promise<NotionRecord[]> => {

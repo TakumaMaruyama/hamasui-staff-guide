@@ -399,6 +399,8 @@
   margin-block: 16px;
 }
 
+.home-tools a:only-child { grid-column: 1 / -1; }
+
 .home-tools a, .guide-links a, .lesson-guides a {
   display: flex;
   align-items: center;
@@ -762,6 +764,7 @@ h1, h2, h3, h4 {
 }
 
 .guide-panel .guide-fields label { min-width: 0; }
+.guide-panel .menu-form .guide-fields > label:only-child { grid-column: 1 / -1; }
 .guide-panel .menu-conditions > label:nth-child(n + 3) { grid-column: 1 / -1; }
 
 .guide-panel .guide-options:has(input[name="level"]) label {

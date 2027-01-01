@@ -13,7 +13,6 @@ describe("投稿・記録機能の表示", () => {
     vi.stubEnv("GUIDE_ENABLED", undefined);
     const searchParams = Promise.resolve({});
     const pages = [
-      await MonthlyPage({ searchParams }),
       await ReflectionPage({ searchParams }),
       await IdeasPage({ searchParams }),
       LatestPage(),
@@ -25,6 +24,16 @@ describe("投稿・記録機能の表示", () => {
       expect(html).toContain('href="/search"');
       expect(html).not.toMatch(/<(form|button|input|textarea)\b/);
     }
+  });
+
+  it("閲覧専用ではメニュー例を作成でき、記録やアイデアの操作は表示しない", async () => {
+    vi.stubEnv("GUIDE_ENABLED", undefined);
+    const page = await MonthlyPage({ searchParams: Promise.resolve({ course: "上級", idea: "ignored" }) });
+    const html = renderToStaticMarkup(page);
+    expect(html).toContain("閲覧専用");
+    expect(html).toContain("メニュー例を作る");
+    expect(html).toContain("約300m");
+    expect(html).not.toMatch(/クラス名|振り返り|前月|メニュー例を保存|投稿|その他|ignored/);
   });
 
   it("有効でも必要な設定が欠けていれば操作を出さない", () => {

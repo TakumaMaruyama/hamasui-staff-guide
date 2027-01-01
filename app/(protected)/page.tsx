@@ -81,12 +81,10 @@ async function HomeContent() {
               <div className="home-search"><SearchForm /></div>
               <CourseLanes courses={courses} />
             </section>
-            {enabled && (
-              <nav className="home-tools" aria-label="レッスン">
-                <Link href="/monthly"><span className="guide-icon guide-icon--calendar" aria-hidden="true" />メニュー例作成</Link>
-                <Link href="/reflection"><span className="guide-icon guide-icon--memo" aria-hidden="true" />振り返り</Link>
-              </nav>
-            )}
+            <nav className="home-tools" aria-label="レッスン">
+              <Link href="/monthly"><span className="guide-icon guide-icon--calendar" aria-hidden="true" />メニュー例作成</Link>
+              {enabled && <Link href="/reflection"><span className="guide-icon guide-icon--memo" aria-hidden="true" />振り返り</Link>}
+            </nav>
             {lessonGuides.length > 0 && (
               <nav className="lesson-guides" aria-label="レッスン前後の確認">
                 {lessonGuides.map(page => (

@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/guide/route";
 import { guideService } from "@/src/lib/guide/config";
+import { loadManualSnapshot } from "@/src/lib/manuals/server";
+import * as notion from "@/src/lib/notion";
 import * as config from "@/src/lib/guide/config";
 import { GuideService } from "@/src/lib/guide/service";
 import { Unavailable, type Entry } from "@/src/lib/guide/records";
@@ -143,5 +145,99 @@ describe("スタッフAPIの境界", () => {
     vi.stubEnv("GUIDE_NOTION_TOKEN", "record");
     vi.stubEnv("GUIDE_PRIVATE_SOURCE_ID", "11111111-1111-1111-1111-111111111111");
     expect(() => guideService()).toThrow(Unavailable);
+  });
+});
+
+describe("閲覧専用のメニュー例", () => {
+  const input = {
+    action: "preview", course: "中級", count: 4, date: "2026-11-25", month: "2026-11",
+    minutes: 50, people: 8, focus: "クロールの息継ぎ",
+  };
+  const submit = (body: Record<string, unknown>, origin = "https://staff.example") => POST(new Request(url, {
+    method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify(body),
+  }));
+
+  async function fixture(source: "stale" | "fresh") {
+    vi.stubEnv("GUIDE_ENABLED", "false");
+    const children = (names: string[]) => names.map(title => ({
+      id: title, type: "child_page", child_page: { title },
+    }));
+    const entries: Record<string, notion.NotionRecord[]> = {
+      root: [{ id: "db", type: "child_database", child_database: { title: "B業務DB" } }],
+      中級: children(["クロール", "背面キック", "息継ぎのリズム", "潜水"]),
+    };
+    const retrievePage = vi.fn(async (id: string) => ({
+      id, properties: { title: { type: "title", title: [{ plain_text: id }] } },
+      last_edited_time: "2026-01-01T00:00:00Z",
+      parent: id === "root" ? { type: "workspace", workspace: true } : { type: "page_id", page_id: id === "中級" ? "root" : "中級" },
+    }));
+    const gateway = {
+      retrievePage,
+      listBlockChildren: async (id: string) => ({ hasMore: false, results: entries[id] ?? [
+        { id: id + "head", type: "heading_1", heading_1: { rich_text: [{ plain_text: "指導のポイント" }] } },
+        { id: id + "callout", type: "callout", callout: { icon: { emoji: "👀" }, rich_text: [{ plain_text: "古い本文のヒント" }] } },
+      ] }),
+      retrieveDatabase: async () => ({ data_sources: [{ id: "source" }] }),
+      queryDataSource: async () => ({ results: [{ ...await retrievePage("中級"), object: "page", properties: {
+        title: { type: "title", title: [{ plain_text: "中級" }] },
+      } }], hasMore: false }),
+    };
+    const repo = new notion.NotionManualRepository({ gateway, rootPageId: "root" });
+    const { snapshot } = await repo.getSnapshot();
+    retrievePage.mockClear();
+    vi.spyOn(notion, "getManualRepository").mockReturnValue(repo);
+    vi.mocked(loadManualSnapshot).mockResolvedValue({ ok: true, data: { snapshot, source } });
+    return { retrievePage, repo };
+  }
+
+  it.each(["fresh", "stale"] as const)("全リンクを照合し、%sでも同じ重点の4回分を作る", async source => {
+    const { retrievePage } = await fixture(source);
+    const service = vi.spyOn(config, "guideService");
+    const response = await submit(input);
+    expect(response.status).toBe(200);
+    const answer = await response.json();
+    expect(answer).not.toHaveProperty("signature");
+    expect(answer.plan.dates).toEqual(["2026-11-25", "2026-12-02", "2026-12-09", "2026-12-16"]);
+    expect(answer.plan.rounds[0].map((item: { minutes: number }) => item.minutes)).toEqual([5, 8, 8, 12, 7, 8, 2]);
+    expect(answer.plan.rounds[0][3].name).toBe("息継ぎのリズム");
+    expect(retrievePage.mock.calls.map(([id]) => id).sort()).toEqual(["root", "中級", "クロール", "背面キック", "息継ぎのリズム"].sort());
+    expect(JSON.stringify(answer).includes("古い本文のヒント")).toBe(source === "fresh");
+    expect(service).not.toHaveBeenCalled();
+    const single = await (await submit({ ...input, count: 1, focus: "息継ぎで前の手が沈む" })).json();
+    expect(single.plan.rounds).toHaveLength(1);
+    expect(single.plan.rounds[0][3].name).toBe("クロール");
+    expect(single.plan.focus).toBe("息継ぎで前の手が沈む");
+  });
+
+  it("更新された本文を使わず、権限を失った記事や親を含む案は返さない", async () => {
+    const { retrievePage, repo } = await fixture("fresh");
+    const original = await retrievePage("root");
+    retrievePage.mockResolvedValueOnce({ ...original, last_edited_time: "2026-11-01" });
+    const result = await (await submit(input)).json();
+    expect(result.linksOnly).toBe(true);
+    expect(JSON.stringify(result)).not.toContain("古い本文のヒント");
+    const article = await retrievePage("クロール");
+    retrievePage.mockResolvedValueOnce(original).mockResolvedValueOnce({
+      ...article, properties: { title: { type: "title", title: [{ plain_text: "潜水" }] } },
+    });
+    const renamed = await submit(input);
+    expect(renamed.status).toBe(503);
+    expect((await renamed.json()).error).toContain("更新を確認");
+    retrievePage.mockRejectedValueOnce({ status: 403 });
+    expect((await submit(input)).status).toBe(503);
+    await expect(repo.getSnapshot()).rejects.toThrow("Manual root unavailable");
+  });
+
+  it("余分な送信項目、休館日、不正な条件、別オリジンを拒否する", async () => {
+    vi.stubEnv("GUIDE_ENABLED", "false");
+    expect((await submit(input, "https://other.example")).status).toBe(403);
+    for (const change of [
+      { group: "水曜18時" }, { idea: "id" }, { signature: "id" }, { history: [] }, { people: 0 }, { people: 101 },
+      { minutes: 9 }, { minutes: 181 }, { count: 2 }, { date: "2026-11-26" }, { date: "2026-11-29" },
+      { date: "2026-11-31" }, { focus: "潜水" }, { focus: "息ができない" }, { focus: "自由入力" },
+    ]) expect((await submit({ ...input, ...change })).status).toBe(400);
+    for (const action of ["draft", "save", "post", "plans", "replace", "adopt", "search", "save-reflection", "save-direct-reflection"]) {
+      expect((await submit({ ...input, action })).status).toBe(503);
+    }
   });
 });

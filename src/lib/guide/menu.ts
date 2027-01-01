@@ -12,6 +12,11 @@ export const focusOptions = {
   中級: ["クロールの息継ぎ", "クロール", "背面キック"],
   上級: ["平泳ぎ", "背泳ぎ", "バタフライ", "ターン"],
 };
+export const situationOptions = {
+  初級: ["顔を水につけるのが怖い", "仰向けが怖い"],
+  中級: ["息継ぎで前の手が沈む"],
+  上級: [],
+};
 export const choices = ["簡単に", "難しく", "別の練習", "遊びを加える", "用具なし"] as const;
 export const levels = ["簡単", "ちょうどよい", "難しい"] as const;
 export const results = ["実施", "一部実施", "未実施"] as const;

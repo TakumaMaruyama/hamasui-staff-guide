@@ -2,11 +2,12 @@ import { checkActualDate, schedule } from "@/src/lib/guide/dates";
 import { sameOrigin } from "@/src/lib/security/origin";
 import { loadManualSnapshot } from "@/src/lib/manuals/server";
 import { getManualRepository } from "@/src/lib/notion";
+import { manualIndex } from "@/src/lib/notion/initial-manual";
 import { guideService } from "@/src/lib/guide/config";
 import { BadInput, cleanText, Expired, Unavailable } from "@/src/lib/guide/records";
 import { nonce, RateLimited, NotAttempted } from "@/src/lib/guide/service";
 import { ask, answerSearch } from "@/src/lib/guide/ai";
-import { buildPlan, directFeedback, directRecords, eligibleIdeas, feedback, propose, replaceExercise, savedPlans, settings, validPlan, type Plan } from "@/src/lib/guide/menu";
+import { buildPlan, catalog, focusOptions, situationOptions, directFeedback, directRecords, eligibleIdeas, feedback, propose, replaceExercise, savedPlans, settings, validPlan, type Plan } from "@/src/lib/guide/menu";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +18,39 @@ async function manual() {
   return data.data.snapshot;
 }
 
+async function preview(input: Record<string, unknown>) {
+  const fields = ["action", "course", "date", "month", "people", "minutes", "count", "focus"];
+  if (Object.keys(input).some(key => !fields.includes(key))) throw new BadInput();
+  const options = settings(input);
+  if (!options.date || schedule(options.date, options.count, "").error) throw new BadInput();
+  const supported = [...focusOptions[options.course], ...situationOptions[options.course]];
+  if (options.focus && !supported.includes(options.focus)) throw new BadInput();
+
+  const data = await loadManualSnapshot();
+  if (!data.ok) throw new Unavailable();
+  const { snapshot, source } = data.data;
+  // During startup we can use an authorized article's title and link, but never
+  // quote a practice instruction from an old snapshot.
+  const plan = buildPlan(options, manualIndex(snapshot));
+  const links = new Set(plan.rounds.flat().map(item => item.href).filter(Boolean));
+  const pages = snapshot.pages.filter(page => links.has("/manual/" + encodeURIComponent(page.slug)));
+  if (pages.length !== links.size) throw new Unavailable();
+  const unchanged = await getManualRepository().checkAccess(pages, snapshot, true).catch(() => {
+    throw new Unavailable("指導記事を確認できません。ホームで「更新を確認」を押して、もう一度お試しください。");
+  });
+  const linksOnly = source === "stale" || !unchanged;
+  if (!linksOnly) {
+    const exercises = catalog(snapshot, options);
+    for (const item of plan.rounds.flat()) {
+      const source = exercises.find(exercise => exercise.href === item.href);
+      if (item.name === source?.name && source.guidance) item.guidance = source.guidance;
+    }
+  }
+  return { plan, linksOnly };
+}
+
 async function handle(input: Record<string, unknown>) {
+  if (input.action === "preview") return preview(input);
   const service = guideService();
   if (input.action === "save-reflection" || input.action === "save-direct-reflection") {
     if (!Array.isArray(input.notes) || input.notes.length !== 2) throw new BadInput();
