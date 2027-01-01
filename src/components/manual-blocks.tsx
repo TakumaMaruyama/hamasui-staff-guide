@@ -8,7 +8,7 @@ import type {
 } from "@/src/types/manual";
 import type { InternalManualLinks } from "@/src/lib/manuals/notion-page-links";
 import { ImageLightbox } from "./image-lightbox";
-import { ManualRichText, richTextPlain } from "./manual-rich-text";
+import { ManualRichText, oldRequestForm, richTextPlain } from "./manual-rich-text";
 
 type ManualBlocksProps = {
   blocks: ManualBlock[];
@@ -220,6 +220,9 @@ function SingleBlock({
       );
     }
     case "bookmark": {
+      if (block.url === oldRequestForm) {
+        return <Link id={anchor} className="manual-bookmark" href="/request">要望を送る</Link>;
+      }
       const href = safeMediaUrl(block.url);
       const label = richTextPlain(block.caption) || block.url || "参考リンク";
       return href ? (

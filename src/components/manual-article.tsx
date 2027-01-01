@@ -31,7 +31,7 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
     !sectionLinks.some(link => link.href === `#${blockAnchorId(heading.id)}`),
   );
   return (
-    <div className={`manual-page manual-page--${tone}`}>
+    <div className={`manual-page manual-page--${tone}`} data-emergency={page.title.trim() === "緊急時対応" || undefined}>
       <ManualAnchorBehavior />
       <SearchReturn />
       <ManualRecentTracker page={pageSummary} />

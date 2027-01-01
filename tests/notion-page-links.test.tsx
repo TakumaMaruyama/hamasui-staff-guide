@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ManualBlocks } from "../src/components/manual-blocks";
 import { ManualRichText } from "../src/components/manual-rich-text";
 import { internalManualLinks, notionPageIdFromHref } from "../src/lib/manuals/notion-page-links";
 import { richTextFromNotion } from "../src/lib/notion/transform";
@@ -36,6 +37,16 @@ describe("Notion page links stay inside the already loaded guide", () => {
     expect(rich[0]).toMatchObject({ text: "許可済み記事", pageId: "12345678-1234-1234-1234-123456789abc" });
     expect(notionPageIdFromHref(rich[0].href)).toBe("12345678123412341234123456789abc");
     expect(notionPageIdFromHref("https://attacker.example/page-12345678123412341234123456789abc")).toBeUndefined();
+  });
+
+  it("旧要望フォームの本文リンクとブックマークはガイド内の要望画面に向ける", () => {
+    const href = "https://forms.gle/HJau3wG4hSxhk4Rr5";
+    const html = renderToStaticMarkup(<>
+      <ManualRichText value={[{ text: "匿名フォーム", href, style }]} />
+      <ManualBlocks pageTitle="テスト" blocks={[{ id: "link", type: "bookmark", url: href, children: [], caption: [] }]} />
+    </>);
+    expect(html.match(/href="\/request"/g)).toHaveLength(2);
+    expect(html).not.toContain("forms.gle");
   });
 
   it("renders page mentions and ordinary Notion links internally only when the target is loaded", () => {

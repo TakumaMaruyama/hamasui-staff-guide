@@ -58,8 +58,9 @@ export class NotionGuideStore implements GuideStore {
     this.client = new Client({ auth: token, retry: false, timeoutMs: 10_000 });
   }
 
-  private async query(source: Destination, id?: string) {
+  private async query(source: Destination, id?: string, sharedOnly = false) {
     const rows: { record: Entry; pageId: string }[] = [];
+    const invalid = new Set<string>();
     let cursor: string | undefined;
     do {
       const page = await withNotionRetry(() => this.client.dataSources.query({
@@ -68,11 +69,20 @@ export class NotionGuideStore implements GuideStore {
         result_type: "page",
         page_size: 100,
         ...(id ? { filter: { property: "ID", title: { equals: id } } } : {}),
+        ...(sharedOnly ? { filter: { property: "対象", rich_text: { equals: "staff-reflection-v1" } } } : {}),
       }), { maxRetries: 1 });
       for (const item of page.results) {
         if (!isFullPage(item)) throw new Unavailable();
         if (item.in_trash || item.is_archived) continue;
-        const record = decode(source, item);
+        let record: Entry;
+        try {
+          record = decode(source, item);
+        } catch (error) {
+          if (!sharedOnly || !(error instanceof Unavailable)) throw error;
+          const title = item.properties.ID;
+          if (title?.type === "title") invalid.add(title.title.map(part => part.plain_text).join(""));
+          continue;
+        }
         if (id && record.id !== id) throw new Unavailable();
         rows.push({ record, pageId: item.id });
       }
@@ -82,14 +92,20 @@ export class NotionGuideStore implements GuideStore {
     const unique = new Map<string, typeof rows[number]>();
     for (const row of rows) {
       const prior = unique.get(row.record.id);
+      if (invalid.has(row.record.id)) continue;
       if (!prior) unique.set(row.record.id, row);
-      else if (JSON.stringify(prior.record) !== JSON.stringify(row.record.kind === "リアクション"
+      else if (JSON.stringify(prior.record) !== JSON.stringify(sharedOnly || row.record.kind === "リアクション" || row.record.target === "staff-request-v1"
+        || row.record.target === "staff-reflection-v1"
         ? { ...row.record, created: prior.record.created } : row.record)) {
         // Conflicting states or payloads cannot be treated as published.
         prior.record.state = "非表示";
       }
     }
     return Array.from(unique.values());
+  }
+
+  async sharedReflections() {
+    return (await this.query("class", undefined, true)).map(row => row.record);
   }
 
   async list(source: "public" | "class") {

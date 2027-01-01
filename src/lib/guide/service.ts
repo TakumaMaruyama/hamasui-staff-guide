@@ -70,6 +70,13 @@ export class GuideService {
     }
   }
 
+  async saveStaffFeedback(source: "class" | "private", row: Entry, retry: boolean) {
+    await this.save(source, row, retry);
+    const saved = await this.store.find(source, row.id);
+    if (!saved || saved.kind !== row.kind || saved.body !== row.body || saved.target !== row.target
+      || saved.parent !== row.parent || saved.state !== row.state) throw new Unavailable();
+  }
+
   async posts(browser: string): Promise<Post[]> {
     const all = await this.store.list("public");
     const reactions = all.filter(row => row.kind === "リアクション" && row.state === "公開");

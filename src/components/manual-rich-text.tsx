@@ -24,6 +24,8 @@ const NOTION_COLORS = new Set([
   "red_background",
 ]);
 
+export const oldRequestForm = "https://forms.gle/HJau3wG4hSxhk4Rr5";
+
 function safeHref(href?: string): string | undefined {
   if (!href) return undefined;
   if (href.startsWith("/") && !href.startsWith("//") && !href.startsWith("/\\")) return href;
@@ -47,7 +49,9 @@ function StyledText({ value, pageLinks }: { value: ManualRichTextValue; pageLink
     ?? notionPageIdFromHref(value.href);
   const internalPage = targetPageId ? pageLinks?.[targetPageId] : undefined;
   const href = safeHref(value.href);
-  if (internalPage) {
+  if (href === oldRequestForm || value.text === oldRequestForm) {
+    content = <Link href="/request">要望を送る</Link>;
+  } else if (internalPage) {
     content = (
       <Link href={`/manual/${encodeURIComponent(internalPage.slug)}`}>
         {content}
