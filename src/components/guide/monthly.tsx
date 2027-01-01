@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { choices, courses, defaults, distance, focusOptions, situationOptions, planLabel, roundDate, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
+import { choices, courses, defaults, distance, practiceSafety, focusOptions, situationOptions, planLabel, roundDate, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
 import { dateLabel, nextOpenDay, schedule, todayJst, classNames } from "@/src/lib/guide/dates";
 import { DateFields } from "./date-fields";
 import { ClassName } from "./class-name";
@@ -38,6 +38,7 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
   });
   const [focus, setFocus] = useState("");
   const [customFocus, setCustomFocus] = useState("");
+  const [variant, setVariant] = useState(0);
   const [drafts, setDrafts] = useState<DraftResult>();
   const [current, setCurrent] = useState<Draft>();
   const [change, setChange] = useState<Change>();
@@ -75,6 +76,7 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
   function edit(update: Partial<Settings>) {
     setDirty(true);
     setOptions({ ...options, ...update });
+    setVariant(0);
     setDrafts(undefined);
     setCurrent(undefined);
     setChange(undefined);
@@ -105,6 +107,19 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
     finally { running.current = false; setBusy(false); }
   }
 
+  async function generate(next: number) {
+    await run(async () => {
+      const { course, month, date, minutes, count, people, focus } = options;
+      const answer = recordsEnabled
+        ? await send<DraftResult>("draft", { ...options, idea, variant: next })
+        : await send<{ plan: Plan; linksOnly: boolean }>("preview", { course, month, date, minutes, count, people, focus, variant: next })
+          .then(({ plan, linksOnly }) => ({ draft: { plan }, linksOnly }));
+      setVariant(next);
+      setDrafts(answer);
+      select(answer.draft);
+    });
+  }
+
   const plan = current?.plan;
   const articleLink = recordsEnabled ? {} : { target: "_blank", rel: "noopener noreferrer" };
   const calendar = schedule(date, options.count, options.group.trim());
@@ -123,19 +138,7 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
       <form className="menu-form" onSubmit={event => {
         event.preventDefault();
         if (calendar.error) return;
-        void run(async () => {
-          if (!recordsEnabled) {
-            setCurrent(undefined);
-            setDrafts(undefined);
-          }
-          const { course, month, date, minutes, count, people, focus } = options;
-          const answer = recordsEnabled
-            ? await send<DraftResult>("draft", { ...options, idea })
-            : await send<{ plan: Plan; linksOnly: boolean }>("preview", { course, month, date, minutes, count, people, focus })
-              .then(({ plan, linksOnly }) => ({ draft: { plan }, linksOnly }));
-          setDrafts(answer);
-          select(answer.draft);
-        });
+        void generate(0);
       }}>
         <fieldset disabled={busy}>
           <legend className="sr-only">レッスンの条件</legend>
@@ -236,55 +239,73 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
           <button type="button" disabled={busy} onClick={() => select(drafts.draft)}>通常案に戻す</button>
         </div>
       </aside>}
-      <p>{recordsEnabled && (plan.reason ? "前月の提案を反映中 ・ " : "通常案 ・ ")}重点 {plan.rounds[0][3].name}</p>
-      {plan.focus && plan.focus !== plan.rounds[0][3].name && <p>選んだ様子・重点 {plan.focus}</p>}
-      {plan.rounds.map((row, i) => <section className="guide-round" key={i}>
-        <div className="section-heading">
-          <h3>{plan.count === 1 ? "練習内容" : "第" + (i + 1) + "回"}
-            {plan.count > 1 && roundDate(plan, i) && " ・ " + dateLabel(roundDate(plan, i)!)} ・ {plan.minutes}分
-          </h3>
-          {recordsEnabled && (saved ? <Link href={"/reflection?plan=" + saved + (plan.count === 1 ? "" : "&round=" + (i + 1))}>{plan.count === 1 ? "振り返る" : "この回を振り返る"}</Link> :
-            <small>保存後に振り返れます</small>)}
-        </div>
-        <LessonTimeline minutes={row.map(item => item.minutes)} />
-        <ol>{row.map((exercise, j) => <li key={j} className={exercise.focus ? "guide-focus" : undefined}>
-          <b>{exercise.minutes}分</b>
-          <div>{exercise.href ? <Link href={exercise.href} {...articleLink}>{exercise.name}</Link> : exercise.name}
-            {exercise.focus && <small> ・ 重点</small>}
-            {exercise.note && <p>{exercise.note}</p>}
-            {exercise.guidance?.length ? <details className="guide-history">
-              <summary>指導のヒント</summary>
-              {exercise.guidance.map(({ label, text }) => <p key={label}><strong>{label}</strong> {text}</p>)}
-              <Link href={exercise.href} {...articleLink}>原文で安全上の注意を確認</Link>
-            </details> : null}
-            {exercise.idea && <p><Link href={"/ideas?topic=" + exercise.idea}>スタッフの工夫を開く</Link></p>}
+      {recordsEnabled && <p>{plan.reason ? "前月の提案を反映中" : "通常案"}</p>}
+      {!saved && <button type="button" className="guide-secondary" disabled={busy} onClick={() => generate(variant + 1)}>
+        {busy ? "確認中…" : "別の案を見る"}
+      </button>}
+      {error && !change && <p role="alert">{error}</p>}
+      {plan.rounds.map((row, i) => {
+        const emphasis = row.find(item => item.focus);
+        const lastExercise = row.some(item => item.name === "自由泳ぎ") ? 4 : 3;
+        return <section className="guide-round" key={i}>
+          <div className="section-heading">
+            <h3>{plan.count === 1 ? "練習内容" : "第" + (i + 1) + "回"}
+              {roundDate(plan, i) && " ・ " + dateLabel(roundDate(plan, i)!)} ・ {plan.minutes}分
+              <span className="round-focus">重点 {emphasis?.focusLabel ?? emphasis?.name}</span>
+            </h3>
+            {recordsEnabled && (saved ? <Link href={"/reflection?plan=" + saved + (plan.count === 1 ? "" : "&round=" + (i + 1))}>{plan.count === 1 ? "振り返る" : "この回を振り返る"}</Link> :
+              <small>保存後に振り返れます</small>)}
           </div>
-          {recordsEnabled && current.signature && j >= 1 && j <= 3 && <button type="button" disabled={busy} onClick={() => {
-            setChange({ round: i + 1, index: j, condition: choices[0] });
-            setError("");
-          }}>変更</button>}
-          {change?.round === i + 1 && change.index === j && <div className="guide-adjust">
-            <label>変更条件<select disabled={busy} value={change.condition} onChange={event => setChange({ ...change, candidate: undefined, condition: event.target.value })}>
-              {choices.map(choice => <option key={choice}>{choice}</option>)}
-            </select></label>
-            <button type="button" disabled={busy} onClick={() => run(async () => {
-              const candidate = await send<Draft>("replace", { ...current, round: change.round, index: j, condition: change.condition });
-              setChange({ ...change, candidate });
-            })}>AIで候補を出す</button>
-            {change.candidate && <div className="guide-notice">
-              <p>変更前 {exercise.name} {exercise.minutes}分</p>
-              <p>変更後 {change.candidate.plan.rounds[i][j].name} {exercise.minutes}分</p>
-              <p>{change.candidate.plan.rounds[i][j].note}</p>
-              <button type="button" disabled={busy} onClick={() => run(async () => {
-                await send("adopt", { ...change.candidate! });
-                select(change.candidate!);
-              })}>採用する</button>
-            </div>}
-            <button type="button" disabled={busy} onClick={() => setChange(undefined)}>元の練習に戻す</button>
-            {error && <p role="alert">{error}</p>}
-          </div>}
-        </li>)}</ol>
-      </section>)}
+          <LessonTimeline minutes={row.map(item => item.minutes)} />
+          <ol>{row.map((exercise, j) => {
+            const safety = practiceSafety(exercise.name);
+            return <li key={j} className={exercise.focus ? "guide-focus" : undefined}>
+              <b>{exercise.minutes}分</b>
+              <div>{exercise.href ? <Link href={exercise.href} {...articleLink}>{exercise.name}</Link> : exercise.name}
+                {exercise.focus && <small> ・ 重点</small>}
+                {exercise.practice && <p>{exercise.practice}</p>}
+                {exercise.note && <p>{exercise.note}</p>}
+                {safety && <div className="practice-safety">
+                  <strong>実施前に確認</strong>
+                  <p>{safety.check}</p>
+                  <p>条件がそろわなければ、{safety.alternative}に替えます。</p>
+                  <Link href="/emergency">異常時は直ちに救助・緊急時対応</Link>
+                </div>}
+                {exercise.guidance?.length ? <details className="guide-history">
+                  <summary>指導のヒント</summary>
+                  {exercise.guidance.map(({ label, text }) => <p key={label}><strong>{label}</strong> {text}</p>)}
+                  <Link href={exercise.href} {...articleLink}>原文で安全上の注意を確認</Link>
+                </details> : null}
+                {exercise.idea && <p><Link href={"/ideas?topic=" + exercise.idea}>スタッフの工夫を開く</Link></p>}
+              </div>
+              {recordsEnabled && current.signature && j >= 1 && j <= lastExercise && exercise.name !== "自由泳ぎ" && !exercise.name.startsWith("十二泳法") && !safety && <button type="button" disabled={busy} onClick={() => {
+                setChange({ round: i + 1, index: j, condition: choices[0] });
+                setError("");
+              }}>変更</button>}
+              {change?.round === i + 1 && change.index === j && <div className="guide-adjust">
+                <label>変更条件<select disabled={busy} value={change.condition} onChange={event => setChange({ ...change, candidate: undefined, condition: event.target.value })}>
+                  {choices.map(choice => <option key={choice}>{choice}</option>)}
+                </select></label>
+                <button type="button" disabled={busy} onClick={() => run(async () => {
+                  const candidate = await send<Draft>("replace", { ...current, round: change.round, index: j, condition: change.condition });
+                  setChange({ ...change, candidate });
+                })}>AIで候補を出す</button>
+                {change.candidate && <div className="guide-notice">
+                  <p>変更前 {exercise.name} {exercise.minutes}分</p>
+                  <p>変更後 {change.candidate.plan.rounds[i][j].name} {exercise.minutes}分</p>
+                  <p>{change.candidate.plan.rounds[i][j].note}</p>
+                  <button type="button" disabled={busy} onClick={() => run(async () => {
+                    await send("adopt", { ...change.candidate! });
+                    select(change.candidate!);
+                  })}>採用する</button>
+                </div>}
+                <button type="button" disabled={busy} onClick={() => setChange(undefined)}>元の練習に戻す</button>
+                {error && <p role="alert">{error}</p>}
+              </div>}
+            </li>;
+          })}</ol>
+        </section>;
+      })}
       {recordsEnabled && !plan.group && <p>クラス名を入力し、案を作り直すと保存できます。</p>}
       {recordsEnabled && (saved ? <div className="guide-success" role="status" ref={savedRef} tabIndex={-1}>
         <strong>{current.signature ? "メニュー例を保存しました。" : "保存済みのメニュー例です。"}</strong>
@@ -298,7 +319,6 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
           setDirty(false);
           setRecords(items => [{ id, plan, feedback: [] }, ...items.filter(item => item.id !== id)]);
         })}>メニュー例を保存</button>)}
-      {error && !change && <p role="alert">{error}</p>}
     </section>}
   </>;
 }

@@ -164,7 +164,7 @@ describe("閲覧専用のメニュー例", () => {
     }));
     const entries: Record<string, notion.NotionRecord[]> = {
       root: [{ id: "db", type: "child_database", child_database: { title: "B業務DB" } }],
-      中級: children(["クロール", "背面キック", "息継ぎのリズム", "潜水"]),
+      中級: children(["クロール", "背面キック", "息継ぎのリズム", "潜水", "自由泳ぎ"]),
     };
     const retrievePage = vi.fn(async (id: string) => ({
       id, properties: { title: { type: "title", title: [{ plain_text: id }] } },
@@ -176,6 +176,7 @@ describe("閲覧専用のメニュー例", () => {
       listBlockChildren: async (id: string) => ({ hasMore: false, results: entries[id] ?? [
         { id: id + "head", type: "heading_1", heading_1: { rich_text: [{ plain_text: "指導のポイント" }] } },
         { id: id + "callout", type: "callout", callout: { icon: { emoji: "👀" }, rich_text: [{ plain_text: "古い本文のヒント" }] } },
+        ...(id === "潜水" ? [{ id: "safe", type: "heading_2", heading_2: { rich_text: [{ plain_text: "安全上の注意" }] } }] : []),
       ] }),
       retrieveDatabase: async () => ({ data_sources: [{ id: "source" }] }),
       queryDataSource: async () => ({ results: [{ ...await retrievePage("中級"), object: "page", properties: {
@@ -198,28 +199,36 @@ describe("閲覧専用のメニュー例", () => {
     const answer = await response.json();
     expect(answer).not.toHaveProperty("signature");
     expect(answer.plan.dates).toEqual(["2026-11-25", "2026-12-02", "2026-12-09", "2026-12-16"]);
-    expect(answer.plan.rounds[0].map((item: { minutes: number }) => item.minutes)).toEqual([5, 8, 8, 12, 7, 8, 2]);
-    expect(answer.plan.rounds[0][3].name).toBe("息継ぎのリズム");
-    expect(retrievePage.mock.calls.map(([id]) => id).sort()).toEqual(["root", "中級", "クロール", "背面キック", "息継ぎのリズム"].sort());
+    expect(answer.plan.rounds[0].map((item: { minutes: number }) => item.minutes).sort((a: number, b: number) => a - b)).toEqual([2, 5, 7, 8, 8, 8, 12]);
+    expect(answer.plan.rounds[0].find((item: { focus?: boolean }) => item.focus).name).toBe("息継ぎのリズム");
+    expect(retrievePage.mock.calls.map(([id]) => id).sort()).toEqual(["root", "中級", "クロール", "背面キック", "息継ぎのリズム", "潜水", "自由泳ぎ"].sort());
     expect(JSON.stringify(answer).includes("古い本文のヒント")).toBe(source === "fresh");
     expect(service).not.toHaveBeenCalled();
     const single = await (await submit({ ...input, count: 1, focus: "息継ぎで前の手が沈む" })).json();
     expect(single.plan.rounds).toHaveLength(1);
-    expect(single.plan.rounds[0][3].name).toBe("クロール");
+    expect(single.plan.rounds[0].find((item: { focus?: boolean }) => item.focus).name).toBe("クロール");
     expect(single.plan.focus).toBe("息継ぎで前の手が沈む");
+    const diving = await (await submit({ ...input, focus: "潜水" })).json();
+    expect(diving.plan.rounds.every((row: { name: string; focus?: boolean }[]) =>
+      row.some(item => item.name === "潜水" && item.focus))).toBe(true);
   });
 
   it("更新された本文を使わず、権限を失った記事や親を含む案は返さない", async () => {
     const { retrievePage, repo } = await fixture("fresh");
     const original = await retrievePage("root");
     retrievePage.mockResolvedValueOnce({ ...original, last_edited_time: "2026-11-01" });
-    const result = await (await submit(input)).json();
+    const updated = await submit(input);
+    expect(updated.status).toBe(503);
+    expect((await updated.json()).error).toContain("安全上の注意");
+    retrievePage.mockResolvedValueOnce({ ...original, last_edited_time: "2026-11-01" });
+    const result = await (await submit({ ...input, count: 1, variant: 0 })).json();
     expect(result.linksOnly).toBe(true);
     expect(JSON.stringify(result)).not.toContain("古い本文のヒント");
     const article = await retrievePage("クロール");
-    retrievePage.mockResolvedValueOnce(original).mockResolvedValueOnce({
+    const retrieve = retrievePage.getMockImplementation()!;
+    retrievePage.mockImplementation(async id => id === "クロール" ? {
       ...article, properties: { title: { type: "title", title: [{ plain_text: "潜水" }] } },
-    });
+    } : retrieve(id));
     const renamed = await submit(input);
     expect(renamed.status).toBe(503);
     expect((await renamed.json()).error).toContain("更新を確認");
@@ -232,9 +241,9 @@ describe("閲覧専用のメニュー例", () => {
     vi.stubEnv("GUIDE_ENABLED", "false");
     expect((await submit(input, "https://other.example")).status).toBe(403);
     for (const change of [
-      { group: "水曜18時" }, { idea: "id" }, { signature: "id" }, { history: [] }, { people: 0 }, { people: 101 },
+      { variant: -1 }, { variant: 1.5 }, { variant: "1" }, { group: "水曜18時" }, { idea: "id" }, { signature: "id" }, { history: [] }, { people: 0 }, { people: 101 },
       { minutes: 9 }, { minutes: 181 }, { count: 2 }, { date: "2026-11-26" }, { date: "2026-11-29" },
-      { date: "2026-11-31" }, { focus: "潜水" }, { focus: "息ができない" }, { focus: "自由入力" },
+      { date: "2026-11-31" }, { focus: "潜水で息止め" }, { focus: "クジラ" }, { focus: "息ができない" }, { focus: "自由入力" },
     ]) expect((await submit({ ...input, ...change })).status).toBe(400);
     for (const action of ["draft", "save", "post", "plans", "replace", "adopt", "search", "save-reflection", "save-direct-reflection"]) {
       expect((await submit({ ...input, action })).status).toBe(503);

@@ -8,9 +8,9 @@ import { dateLabel, schedule, todayJst, validDate } from "./dates";
 export const courses = ["初級", "中級", "上級"] as const;
 export type Course = typeof courses[number];
 export const focusOptions = {
-  初級: ["顔つけ", "バタ足", "ラッコ"],
-  中級: ["クロールの息継ぎ", "クロール", "背面キック"],
-  上級: ["平泳ぎ", "背泳ぎ", "バタフライ", "ターン"],
+  初級: ["顔つけ", "バタ足", "ラッコ", "クジラ"],
+  中級: ["クロールの息継ぎ", "クロール", "背面キック", "潜水"],
+  上級: ["平泳ぎ", "背泳ぎ", "バタフライ", "クロール", "ターン", "十二泳法", "潜水"],
 };
 export const situationOptions = {
   初級: ["顔を水につけるのが怖い", "仰向けが怖い"],
@@ -25,6 +25,8 @@ type Guidance = { label: string; text: string };
 export type Exercise = {
   name: string; category: string; href: string; minutes: number;
   note?: string; focus?: boolean; idea?: string; guidance?: Guidance[];
+  practice?: string;
+  focusLabel?: string;
 };
 export type Plan = Settings & { rounds: Exercise[][]; dates?: string[]; reason?: string };
 type ReflectionFields = { status?: string; level: string; notes: string[] };
@@ -127,18 +129,43 @@ function guidanceFor(page: ManualPage, focus: string): Guidance[] {
   });
 }
 
+const strokes = ["バタフライ", "背泳ぎ", "平泳ぎ", "クロール"];
+const kicks = ["バタ足", "平泳ぎのキック", "ドルフィンキック"];
+const backKicks = ["背面キック", "仰向けで平泳ぎのキック", "仰向けでドルフィンキック"];
+
+export function combination(hand: string, index: number) {
+  const feet = hand === "背泳ぎ" ? backKicks : kicks;
+  return `十二泳法（手は${hand}、足は${feet[index % feet.length]}）`;
+}
+
+export function practiceSafety(name: string) {
+  if (name !== "クジラ" && name !== "潜水") return;
+  return {
+    check: "本人の希望、担当者の実演、合図、待つ子を含む全員の監視体制を確認。" +
+      (name === "クジラ" ? "両腕のヘルパーを確認。" : "") +
+      "一人ずつ行い、浮上後の呼吸と表情まで見守ります。過換気、長い息止め、時間や距離の競争は禁止です。",
+    alternative: name === "クジラ" ? "水に触れる遊び" : "水面で浮く練習",
+  };
+}
+
+function linkedExercise(page: ManualPage) {
+  return { name: page.title, category: category(page.title), href: "/manual/" + encodeURIComponent(page.slug) };
+}
+
 export function catalog(snapshot: ManualSnapshot, input: Settings) {
   const { courses } = coachingCourses(snapshot);
   const course = courses.find(item => item.title === input.course);
   const beginner = courses.find(item => item.title === "初級");
-  const pages = [...(course?.pages ?? []), ...(input.course === "中級" ? (beginner?.pages ?? []).filter(page => page.title === "バタ足") : [])];
+  const middle = courses.find(item => item.title === "中級");
+  const pages = [...(course?.pages ?? [])];
+  if (input.course === "中級") pages.push(...(beginner?.pages ?? []).filter(page => page.title === "バタ足"));
+  if (input.course === "上級") pages.push(...(middle?.pages ?? []).filter(page => page.title === "クロール"));
   const choices = pages.filter(page => !restrictedPractice.test(page.title)
     && /バタ足|キック|顔つけ|呼吸|息継ぎ|ブレス|背浮き|ラッコ|けのび|け伸び|クロール|背泳ぎ|平泳ぎ|バタフライ|泳法|水慣れ|浮く|ボビング|姿勢|プル|スカーリング|ストローク|ターン/.test(page.title)
-    && !/緊急|事故|安全|禁止|危険|注意点|進級|昇級|記録会|準備/.test(page.title))
+    && !/緊急|事故|安全|禁止|危険|注意点|進級|昇級|記録会|準備|十二泳法/.test(page.title))
     .map(page => {
       const guidance = guidanceFor(page, input.focus);
-      return { name: page.title, category: category(page.title), href: "/manual/" + encodeURIComponent(page.slug),
-        ...(guidance.length ? { guidance } : {}) };
+      return { ...linkedExercise(page), ...(guidance.length ? { guidance } : {}) };
     });
   return [...new Map(choices.map(item => [item.name, item])).values()];
 }
@@ -148,48 +175,135 @@ export function eligibleIdeas(posts: Post[], now: number) {
     now - Date.parse(row.created) >= undoWindow && !emergencyWords.test(row.body) && !restrictedPractice.test(row.body) && safePassage(row.body));
 }
 
-export function buildPlan(input: Settings, snapshot: ManualSnapshot, proposal?: Proposal, idea?: Post): Plan {
-  if (emergencySearch(input.focus, snapshot)) throw new Unavailable("公式マニュアルで安全上の注意と対応を確認してください。");
-  const items = catalog(snapshot, input);
-  if (new Set(items.map(item => item.href)).size < 3 || new Set(items.map(item => item.category)).size < 2) {
+type Practice = Omit<Exercise, "minutes">;
+
+function practicePool(snapshot: ManualSnapshot, input: Settings) {
+  const { courses } = coachingCourses(snapshot);
+  const course = courses.find(item => item.title === input.course);
+  const beginner = courses.find(item => item.title === "初級");
+  const middle = courses.find(item => item.title === "中級");
+  const free = [...(course?.pages ?? []), ...(beginner?.pages ?? []), ...snapshot.pages].find(page => page.title === "自由泳ぎ");
+  const twelve = input.course === "上級" ? course?.pages.find(page => page.title === "十二泳法") : undefined;
+  const specialty = input.course === "初級"
+    ? beginner?.pages.find(page => page.title === "クジラ")
+    : middle?.pages.find(page => page.title === "潜水");
+  const items: Practice[] = catalog(snapshot, input);
+  if (twelve) items.push(linkedExercise(twelve));
+  // The signed index preserves headings, and the API verifies every selected article.
+  if (specialty?.headings.some(heading => heading.text === "安全上の注意")) {
+    items.push(linkedExercise(specialty));
+  }
+  if (!free || items.length < 3 || new Set(items.map(item => item.category)).size < 2) {
     throw new Unavailable("このコースの練習例が不足しています。公式マニュアルを確認してください。");
   }
-  const search = searchTerms(input.focus === "クロールの息継ぎ" ? "息継ぎ" : input.focus);
-  const emphasis = input.focus ? items.find(item => item.name.includes(input.focus)) ??
-    items.find(item => snapshot.pages.some(page => page.title === item.name && page.plainText.includes(input.focus))) ??
-    search.flatMap(term => items.filter(item => term && item.name.includes(term)))[0] : items[0];
-  if (!emphasis) throw new Unavailable("重点に合う公式の練習例がありません。別の重点を選んでください。");
-  const others = items.filter(item => item.name !== emphasis.name);
-  const supports = others.filter(item => item.category !== emphasis.category)
-    .sort((a, b) => Number(b.name === "バタ足") - Number(a.name === "バタ足"));
+  return { items, free: linkedExercise(free), twelve };
+}
+
+function focusFor(input: Settings, items: Practice[]) {
+  const terms = searchTerms(input.focus === "クロールの息継ぎ" ? "息継ぎ" : input.focus);
+  const selected = items.find(item => item.name === input.focus) ?? items.find(item => item.name.includes(input.focus))
+    ?? terms.flatMap(term => items.filter(item => term && item.name.includes(term)))[0];
+  if (!selected) throw new Unavailable("重点に合う公式の練習例がありません。別の重点を選んでください。");
+  return selected;
+}
+
+// Short practice prompts keyed to the official exercise. The article supplies
+// the detailed instructions and safety notes, including during a cold start.
+const practiceMethods: [RegExp, string[]][] = [
+  [/ラッコ|背浮き/, ["体を支えながら、仰向けで天井を見ます。", "体を支え、お山座りの姿勢を試します。"]],
+  [/顔つけ/, ["自分で手に水をすくい、頬を濡らします。", "口を水につけて泡を出します。"]],
+  [/ボビング/, ["足が着く水深で、膝を曲げてみます。", "顔を出したら一度立ち、呼吸を整えます。"]],
+  [/背面キック/, ["板をお腹に置いたときと頭側に持ったときの姿勢を比べます。", "膝の裏をゆるめて、小さな波を作ります。"]],
+  [/バタ足|キック/, ["板を使い、水面近くをけります。", "キックの音を聞き、けり方を変えて比べます。"]],
+  [/ターン/, ["壁にタッチして向きを変える動きを試します。", "回った後に見る目印を決めて、向きを確かめます。"]],
+  [/平泳ぎ/, ["足裏で水を押す動きをゆっくり試します。", "胸の前で手を返す動きを試します。", "かいて、けって、伸びる順番を確かめます。"]],
+  [/背泳ぎ/, ["天井の線を目印にして、進む方向を確かめます。", "目の上を通ってバンザイするように腕を回します。"]],
+  [/バタフライ/, ["水面で気をつけの姿勢を取り、キックを試します。", "手の入水で弱く、水を押すときに強くキックします。"]],
+  [/息継ぎ|呼吸|ブレス|クロール/, ["ゆっくり腕を回し、息継ぎの動きを確かめます。", "足は速く、手はゆっくり動かします。", "いつもの泳ぎで前の手が沈む瞬間を見ます。"]],
+  [/けのび|け伸び/, ["壁をけった直後の姿勢を見ます。", "伸びた姿勢で腕が開くタイミングを確かめます。"]],
+];
+
+function practiceFor(item: Practice, turn: number, twelve?: ManualPage) {
+  if (item.name === "十二泳法") {
+    return { ...item, name: combination(strokes[Math.floor(turn / 3) % strokes.length], turn) };
+  }
+  if (twelve && strokes.includes(item.name) && turn % 2 === 1) {
+    return { ...linkedExercise(twelve), name: combination(item.name, Math.floor(turn / 2)) };
+  }
+  if (practiceSafety(item.name)) {
+    const methods = item.name === "クジラ"
+      ? ["手の動きに注目し、本人が動かしやすい向きを確かめます。", "足の動きと体の向きを見て、浮上後に本人と振り返ります。"]
+      : ["本人のタイミングで短く潜り、余裕のあるうちに浮上。浮き方の違いを聞きます。", "短く潜って体の向きを変え、すぐ浮上。呼吸が整ってから動きの違いを聞きます。"];
+    return { ...item, practice: methods[turn % methods.length] };
+  }
+  const methods = practiceMethods.find(([pattern]) => pattern.test(item.name))?.[1];
+  const method = methods ? methods[turn % methods.length] : turn % 2 === 0
+    ? "見本から一つ動きを選び、試してみます。"
+    : "本人が変えたいところを選び、いつもの泳ぎと比べます。";
+  return { ...item, practice: method };
+}
+
+export function buildPlan(input: Settings, snapshot: ManualSnapshot, proposal?: Proposal, idea?: Post,
+  variant = 0): Plan {
+  const allowedPractice = practiceSafety(input.focus) && focusOptions[input.course].includes(input.focus);
+  if (!allowedPractice && emergencySearch(input.focus, snapshot)) throw new Unavailable("公式マニュアルで安全上の注意と対応を確認してください。");
+  const { items, free, twelve } = practicePool(snapshot, input);
+  const fixed = input.focus ? focusFor(input, items) : undefined;
+  const dates = input.date ? schedule(input.date, input.count, input.group).dates : undefined;
+  if (dates && dates.length !== input.count) throw new BadInput();
+  const dayFor = (index: number) => Math.floor(Date.parse(dates?.[index] ?? input.month + "-01") / 86400000)
+    + (dates ? 0 : index * 7);
   const preparation = Math.min(5, Math.floor(input.minutes / 10));
   const play = Math.min(8, Math.floor(input.minutes * 0.16));
   const closing = Math.min(2, Math.max(1, Math.floor(input.minutes / 25)));
   const lesson = input.minutes - preparation - play - closing;
   const work = Math.max(1, Math.round(lesson * 8 / 35));
   const core = Math.max(1, Math.round(lesson * 12 / 35));
-  const review = lesson - work * 2 - core;
   const rounds: Exercise[][] = Array.from({ length: input.count }, (_, index) => {
-    const first = supports[index % supports.length];
-    const second = others.filter(item => item.href !== first.href);
-    const next = second.find(item => index === 0 && item.name === "背面キック") ??
-      second[index % second.length];
+    const day = dayFor(index);
+    const pair = Math.floor(index / 2);
+    const firstDay = dayFor(pair * 2);
+    // Every weekly class advances by one place, even if the pool size is a multiple of seven.
+    const slot = Math.floor(firstDay / 7) + firstDay % 7 + variant;
+    const startDay = dayFor(0);
+    const firstSlot = Math.floor(startDay / 7) + startDay % 7 + variant;
+    const selected = slot % items.length;
+    const focus = fixed ?? items[pair > 0 && selected === firstSlot % items.length ? (selected + 1) % items.length : selected];
+    // A closure can skip a week. Advance by one in the two- and three-method
+    // cycles even then, while keeping the actual date for the other choices.
+    const elapsed = day - firstDay;
+    const turn = day + variant + (index % 2 ? 1 - elapsed % 6 : 0);
+    const practice = practiceFor(focus, turn, items.length >= 4 ? twelve : undefined);
+    const others = items.filter(item => item !== focus && item.href !== practice.href);
+    const supports = others.filter(item => item.category !== focus.category);
+    const first = supports[(day + variant) % supports.length];
+    const remaining = others.filter(item => item.href !== first.href);
+    const second = remaining[(Math.floor(day / 7) + Math.floor(variant / supports.length)) % remaining.length];
+    const firstPractice = practiceFor(first, turn + 1);
+    const secondPractice = practiceFor(second, turn + 2);
+    const training: Exercise[] = [
+      { ...firstPractice, minutes: work, ...(proposal && !practiceSafety(first.name) ? { note: proposal.change } : {}) },
+      { ...secondPractice, minutes: work },
+      { ...practice, minutes: core, focus: true, focusLabel: input.focus || focus.name },
+    ];
+    const position = (day + variant) % 3;
+    const purpose = ["泳ぎを見て次の練習を調整", "気分を切り替える", "習った動きを自分で試す"][position];
+    training.splice([0, 1, 3][position], 0, {
+      ...free, minutes: lesson - work * 2 - core,
+      practice: purpose + "。子どもが泳ぎ方を選び、コーチは呼吸と工夫を見ます。",
+    });
     return [
       { name: "全体挨拶・シャワー・準備", category: "準備", href: "", minutes: preparation },
-      { ...first, minutes: work, ...(proposal ? { note: proposal.change } : {}) },
-      { ...next, minutes: work },
-      { ...emphasis, minutes: core, focus: true },
-      { name: "重点の復習", category: emphasis.category, href: emphasis.href, minutes: review },
+      ...training,
       { name: "遊び・片付け", category: "片付け", href: "", minutes: play },
       { name: "挨拶", category: "終了", href: "", minutes: closing },
     ];
   });
   if (idea) {
-    const exercise = rounds[0].slice(1, 4).find(item => searchTerms(item.name).some(term => idea.body.includes(term)));
+    const exercise = rounds[0].slice(1, 5).find(item => item.name !== "自由泳ぎ" && searchTerms(item.name).some(term => idea.body.includes(term)));
     if (!exercise) throw new Unavailable("このアイデアに合う練習が見つかりません。重点を変更してください。");
     exercise.idea = idea.id;
   }
-  const dates = input.date ? schedule(input.date, input.count, input.group).dates : undefined;
   return { ...input, ...(dates ? { dates } : {}), rounds, ...(proposal ? { reason: proposal.reason } : {}) };
 }
 
@@ -203,10 +317,18 @@ export function validPlan(plan: Plan) {
   if (!Array.isArray(plan.rounds) || plan.rounds.length !== input.count) throw new BadInput();
   for (const row of plan.rounds) {
     if (!Array.isArray(row) || ![6, 7].includes(row.length) || row.reduce((sum, item) => sum + integer(item.minutes, 1, 180), 0) !== input.minutes
-      || row.filter(item => item.focus).length !== 1 || new Set(row.slice(1, 4).map(item => item.category)).size < 2) throw new BadInput();
+      || row.filter(item => item.focus).length !== 1) throw new BadInput();
+    const hasFree = row.some(item => item.name === "自由泳ぎ");
+    const practice = row.slice(1, hasFree ? 5 : 4).filter(item => item.name !== "自由泳ぎ");
+    if (new Set(practice.map(item => item.category)).size < 2) throw new BadInput();
+    if (hasFree && (row.length !== 7 || practice.length !== 3 || !practice.some(item => item.focus))) throw new BadInput();
     for (const exercise of row) {
       cleanText(exercise.name, 250);
       cleanText(exercise.category, 250);
+      if (exercise.name.startsWith("十二泳法") && (input.course !== "上級" ||
+        !strokes.some(hand => kicks.some((_, index) => combination(hand, index) === exercise.name)))) throw new BadInput();
+      if (exercise.focusLabel !== undefined) cleanText(exercise.focusLabel, 250);
+      if (exercise.practice !== undefined) cleanText(exercise.practice, 200);
       if (exercise.note !== undefined) cleanText(exercise.note, 350);
       if (exercise.guidance !== undefined) {
         if (!Array.isArray(exercise.guidance) || exercise.guidance.length > 5) throw new BadInput();
@@ -331,13 +453,14 @@ export async function replaceExercise(
   plan: Plan, round: number, index: number, condition: string, snapshot: ManualSnapshot, posts: Post[], generate: Ask,
 ) {
   const exercises = plan.rounds[integer(round, 1, plan.count) - 1];
-  const original = exercises[integer(index, 1, 3)];
+  const original = exercises[integer(index, 1, exercises.some(item => item.name === "自由泳ぎ") ? 4 : 3)];
+  if (original.name === "自由泳ぎ" || original.name.startsWith("十二泳法")) throw new BadInput();
   const swimmingName = (name: string) => name.replace(/\d+m/g, "");
   if (emergencySearch(plan.focus, snapshot) || emergencySearch(original.name, snapshot)) throw new BadInput();
   if (!choices.includes(condition as typeof choices[number]) || !safePassage(plan.focus) || !safePassage(swimmingName(original.name))) throw new BadInput();
   const sameFocus = (name: string) => name === original.name ||
     (/(息継ぎ|呼吸|ブレス)/.test(original.name) && /(息継ぎ|呼吸|ブレス)/.test(name));
-  const used = new Set(exercises.slice(1, 4).filter(item => item !== original).map(item => item.href));
+  const used = new Set(exercises.slice(1, 5).filter(item => item !== original).map(item => item.href));
   const alternatives = catalog(snapshot, plan).filter(item => !used.has(item.href) && safePassage(swimmingName(item.name)) && (!original.focus || sameFocus(item.name))
     && (condition !== "別の練習" || item.name !== original.name));
   const examples = eligibleIdeas(posts, Date.now()).filter(item => searchTerms(original.name).some(term => item.body.includes(term)));
@@ -353,7 +476,7 @@ export async function replaceExercise(
     || (condition === "用具なし" && /板|ビート|用具|道具|ボール|浮き輪|フィン|プルブイ|パドル|チューブ/.test(next.name + note))) throw new Unavailable();
   const example = answer.exampleIndex === undefined ? undefined : examples[Number(answer.exampleIndex)];
   if (answer.exampleIndex !== undefined && (!example || !Number.isInteger(answer.exampleIndex))) throw new Unavailable();
-  const replaced = { ...next, minutes: original.minutes, note, ...(original.focus ? { focus: true } : {}),
+  const replaced = { ...next, minutes: original.minutes, note, ...(original.focus ? { focus: true, focusLabel: original.focusLabel } : {}),
     ...(example ? { idea: example.id } : {}) };
   const rounds = plan.rounds.map((items, i) => {
     if (i !== round - 1) return items;

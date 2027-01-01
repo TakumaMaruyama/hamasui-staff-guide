@@ -54,10 +54,8 @@ async function HomeContent() {
     const title = normalizeTitle(page.title);
     return title.includes("新人スタッフ") && title.includes("初日の流れ");
   });
-  const lessonGuides = ["レッスン準備", "基本方針", "片付け"].flatMap(title => {
-    const page = snapshot.pages.find(item => item.title.trim() === title);
-    return page ? [page] : [];
-  });
+  const guideLink = (title: string, page = snapshot.pages.find(item => item.title.trim() === title)) =>
+    page ? `/manual/${encodeURIComponent(page.slug)}` : `/search?q=${encodeURIComponent(title)}`;
   const trainingPage = snapshot.pages.find(page => /研修/.test(page.title));
   const mapPage = instructionPage(snapshot) ?? snapshot.pages.find((page) => {
     const title = normalizeTitle(page.title);
@@ -79,32 +77,47 @@ async function HomeContent() {
                 <Link href="/coaching">コースの全体像</Link>
               </div>
               <div className="home-search"><SearchForm /></div>
+              <Link className="concern-entry" href="/concerns">悩みから探す<span aria-hidden="true">→</span></Link>
               <CourseLanes courses={courses} />
             </section>
-            <nav className="home-tools" aria-label="レッスン">
-              <Link href="/monthly"><span className="guide-icon guide-icon--calendar" aria-hidden="true" />メニュー例作成</Link>
-              {enabled && <Link href="/reflection"><span className="guide-icon guide-icon--memo" aria-hidden="true" />振り返り</Link>}
-            </nav>
-            {lessonGuides.length > 0 && (
-              <nav className="lesson-guides" aria-label="レッスン前後の確認">
-                {lessonGuides.map(page => (
-                  <Link key={page.id} href={`/manual/${encodeURIComponent(page.slug)}`}>
-                    {page.title}
-                    <span aria-hidden="true">→</span>
+            <nav className="home-group" aria-labelledby="lesson-title">
+              <h2 id="lesson-title">レッスン</h2>
+              <Link className="lesson-create" href="/monthly">
+                <span aria-hidden="true">📋</span>メニュー例を作る
+                <small>1回分・4回分</small><span className="home-arrow" aria-hidden="true" />
+              </Link>
+              <div className="lesson-guides">
+                {["レッスン準備", "片付け"].map((title, i) => (
+                  <Link key={title} href={guideLink(title)}>
+                    <span aria-hidden="true">{i === 0 ? "🤿" : "🧺"}</span>
+                    <span className="home-arrow" aria-hidden="true" />
+                    <strong>{title}</strong>
                   </Link>
                 ))}
-              </nav>
-            )}
-            <nav className="home-priority-guides" aria-label="すぐに開くガイド">
-              <Link href={newcomerPage ? `/manual/${encodeURIComponent(newcomerPage.slug)}` : "/search?q=%E6%96%B0%E4%BA%BA%E3%82%B9%E3%82%BF%E3%83%83%E3%83%95%20%E5%88%9D%E6%97%A5%E3%81%AE%E6%B5%81%E3%82%8C"}>
-                新人スタッフ｜初日の流れ
-              </Link>
-              <Link href={trainingPage ? `/manual/${encodeURIComponent(trainingPage.slug)}` : "/search?q=研修"}>
-                研修
-              </Link>
-              <Link href={mapPage ? `/manual/${encodeURIComponent(mapPage.slug)}` : "/coaching#coaching-map"}>
-                昇級・指導内容マップ
-              </Link>
+              </div>
+              {enabled && <Link href="/reflection">振り返り</Link>}
+            </nav>
+            <nav className="home-group" aria-labelledby="reference-title">
+              <h2 id="reference-title">指導の資料</h2>
+              <div className="home-reference">
+                <Link href={mapPage ? guideLink("", mapPage) : "/coaching#coaching-map"}>
+                  <span aria-hidden="true">🗺️</span>昇級・指導内容マップ<span className="home-arrow" aria-hidden="true" />
+                </Link>
+                <Link href={guideLink("基本方針")}>
+                  <span aria-hidden="true">📘</span>基本方針<span className="home-arrow" aria-hidden="true" />
+                </Link>
+              </div>
+            </nav>
+            <nav className="home-group" aria-labelledby="training-title">
+              <h2 id="training-title">新人・研修</h2>
+              <div className="home-reference home-training">
+                <Link href={guideLink("新人スタッフ 初日の流れ", newcomerPage)}>
+                  初日の流れ<span className="home-arrow" aria-hidden="true" />
+                </Link>
+                <Link href={guideLink("研修", trainingPage)}>
+                  研修<span className="home-arrow" aria-hidden="true" />
+                </Link>
+              </div>
             </nav>
           </div>
           <div className="home-sidebar">

@@ -150,7 +150,7 @@ export class NotionManualRepository {
       ids.add(page.id);
       for (const parent of page.breadcrumbs) ids.add(parent.id);
     }
-    const unchanged = await Promise.all([...ids].map(async id => {
+    const verify = async (id: string) => {
       const expected = snapshot.pages.find(item => item.id === id);
       try {
         const current = await this.gateway.retrievePage(id);
@@ -165,6 +165,16 @@ export class NotionManualRepository {
       } catch (error) {
         if (isUnavailable(error)) this.revoke(id);
         throw error;
+      }
+    };
+    // The concern index can reference dozens of pages. Limit the number of
+    // simultaneous provider reads without repeating checks of shared ancestors.
+    const pending = [...ids];
+    const unchanged: boolean[] = [];
+    await Promise.all(Array.from({ length: Math.min(3, pending.length) }, async () => {
+      while (pending.length) {
+        const id = pending.shift()!;
+        unchanged.push(await verify(id));
       }
     }));
     if (pages.some(page => !this.isVisible(page))) throw new Error("Manual page unavailable");

@@ -7,7 +7,7 @@ import { guideService } from "@/src/lib/guide/config";
 import { BadInput, cleanText, Expired, Unavailable } from "@/src/lib/guide/records";
 import { nonce, RateLimited, NotAttempted } from "@/src/lib/guide/service";
 import { ask, answerSearch } from "@/src/lib/guide/ai";
-import { buildPlan, catalog, focusOptions, situationOptions, directFeedback, directRecords, eligibleIdeas, feedback, propose, replaceExercise, savedPlans, settings, validPlan, type Plan } from "@/src/lib/guide/menu";
+import { buildPlan, practiceSafety, focusOptions, situationOptions, directFeedback, directRecords, eligibleIdeas, feedback, propose, replaceExercise, savedPlans, settings, validPlan, type Plan } from "@/src/lib/guide/menu";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,10 +18,17 @@ async function manual() {
   return data.data.snapshot;
 }
 
+function variantFor(input: Record<string, unknown>) {
+  const variant = input.variant === undefined ? 0 : input.variant;
+  if (typeof variant !== "number" || !Number.isSafeInteger(variant) || variant < 0 || variant > 10000) throw new BadInput();
+  return variant;
+}
+
 async function preview(input: Record<string, unknown>) {
-  const fields = ["action", "course", "date", "month", "people", "minutes", "count", "focus"];
+  const fields = ["action", "course", "date", "month", "people", "minutes", "count", "focus", "variant"];
   if (Object.keys(input).some(key => !fields.includes(key))) throw new BadInput();
   const options = settings(input);
+  const variant = variantFor(input);
   if (!options.date || schedule(options.date, options.count, "").error) throw new BadInput();
   const supported = [...focusOptions[options.course], ...situationOptions[options.course]];
   if (options.focus && !supported.includes(options.focus)) throw new BadInput();
@@ -29,22 +36,28 @@ async function preview(input: Record<string, unknown>) {
   const data = await loadManualSnapshot();
   if (!data.ok) throw new Unavailable();
   const { snapshot, source } = data.data;
-  // During startup we can use an authorized article's title and link, but never
-  // quote a practice instruction from an old snapshot.
-  const plan = buildPlan(options, manualIndex(snapshot));
-  const links = new Set(plan.rounds.flat().map(item => item.href).filter(Boolean));
-  const pages = snapshot.pages.filter(page => links.has("/manual/" + encodeURIComponent(page.slug)));
-  if (pages.length !== links.size) throw new Unavailable();
-  const unchanged = await getManualRepository().checkAccess(pages, snapshot, true).catch(() => {
-    throw new Unavailable("指導記事を確認できません。ホームで「更新を確認」を押して、もう一度お試しください。");
-  });
-  const linksOnly = source === "stale" || !unchanged;
-  if (!linksOnly) {
-    const exercises = catalog(snapshot, options);
-    for (const item of plan.rounds.flat()) {
-      const source = exercises.find(exercise => exercise.href === item.href);
-      if (item.name === source?.name && source.guidance) item.guidance = source.guidance;
-    }
+  // During startup only use authorized titles and links. If the selected
+  // articles changed, rebuild without body text and check the replacement links.
+  const makePlan = (linksOnly: boolean) => buildPlan(options, linksOnly ? manualIndex(snapshot) : snapshot,
+    undefined, undefined, variant);
+  const verify = async (plan: Plan) => {
+    const links = new Set(plan.rounds.flat().map(item => item.href).filter(Boolean));
+    const pages = snapshot.pages.filter(page => links.has("/manual/" + encodeURIComponent(page.slug)));
+    if (pages.length !== links.size) throw new Unavailable();
+    return getManualRepository().checkAccess(pages, snapshot, true).catch(() => {
+      throw new Unavailable("指導記事を確認できません。ホームで「更新を確認」を押して、もう一度お試しください。");
+    });
+  };
+  let linksOnly = source === "stale";
+  let plan = makePlan(linksOnly);
+  const unchanged = await verify(plan);
+  if (!unchanged && plan.rounds.flat().some(item => practiceSafety(item.name))) {
+    throw new Unavailable("安全上の注意を確認できません。ホームで「更新を確認」を押してください。");
+  }
+  if (!unchanged && !linksOnly) {
+    linksOnly = true;
+    plan = makePlan(true);
+    await verify(plan);
   }
   return { plan, linksOnly };
 }
@@ -105,16 +118,17 @@ async function handle(input: Record<string, unknown>) {
     }
     case "draft": {
       const options = settings(input);
+      const variant = variantFor(input);
       if (!options.date || schedule(options.date, options.count, options.group).error) throw new BadInput();
       const snapshot = await manual();
       const idea = input.idea ? eligibleIdeas(await service.posts(""), Date.now()).find(item => item.id === input.idea) : undefined;
       if (input.idea && !idea) throw new Unavailable("この練習例は利用できません。公開後60秒以上経った例をお選びください。");
-      const draft = signed(buildPlan(options, snapshot, undefined, idea));
+      const draft = signed(buildPlan(options, snapshot, undefined, idea, variant));
       if (!options.group) return { draft };
       try {
         const rows = await service.store.list("class");
         const proposal = await propose(options, savedPlans(rows), ask, directRecords(rows));
-        return { draft, proposal, adjusted: proposal ? signed(buildPlan(options, snapshot, proposal, idea)) : undefined };
+        return { draft, proposal, adjusted: proposal ? signed(buildPlan(options, snapshot, proposal, idea, variant)) : undefined };
       } catch {
         return { draft, trendError: true };
       }

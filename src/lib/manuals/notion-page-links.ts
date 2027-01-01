@@ -18,7 +18,7 @@ export function notionPageIdFromHref(href?: string): string | undefined {
   try {
     const url = new URL(href);
     const host = url.hostname.toLowerCase();
-    if (host !== "notion.so" && !host.endsWith(".notion.so")
+    if (host !== "app.notion.com" && host !== "notion.so" && !host.endsWith(".notion.so")
       && host !== "notion.site" && !host.endsWith(".notion.site")) {
       return undefined;
     }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { manualIndex } from "@/src/lib/notion/initial-manual";
 import type { ManualPage, ManualSnapshot } from "@/src/types/manual";
-import { buildPlan, catalog, courses, defaults, distance, eligibleIdeas, directFeedback, directTarget, directRecords, feedback, focusOptions, planLabel, propose, reflectionText, replaceExercise, savedPlans, settings as readSettings, validPlan, type Plan } from "@/src/lib/guide/menu";
+import { buildPlan, practiceSafety, catalog, courses, defaults, distance, eligibleIdeas, directFeedback, directTarget, directRecords, feedback, focusOptions, planLabel, propose, reflectionText, replaceExercise, savedPlans, settings as readSettings, validPlan, type Plan } from "@/src/lib/guide/menu";
 import { dateError, dateLabel, nextOpenDay, schedule, todayJst, validDate } from "@/src/lib/guide/dates";
 import { BadInput, Unavailable, type Entry } from "@/src/lib/guide/records";
 
@@ -15,11 +16,15 @@ root.blocks = [{
 const names = {
   初級: ["顔つけ", "バタ足", "ラッコ", "クジラ", "ボビング（水中ジャンプ）", "ヘルパー無し", "初級の15m練習・記録会の準備", "自由泳ぎ"],
   中級: ["背面キック", "クロール", "潜水", "中級｜息継ぎのリズムを保つ15m", "30mクロール｜帰りも息継ぎを続ける"],
-  上級: ["バタフライ", "背泳ぎ", "平泳ぎ", "ターン"],
+  上級: ["バタフライ", "背泳ぎ", "平泳ぎ", "ターン", "十二泳法"],
 };
 const snapshot: ManualSnapshot = {
   rootPageId: root.id, syncedAt: "2026-08-01T00:00:00Z",
-  pages: [root, ...courses.flatMap(course => [page(course), ...names[course].map(name => page(name, course))])],
+  pages: [root, ...courses.flatMap(course => [page(course), ...names[course].map(name => {
+    const item = page(name, course);
+    if (["潜水", "クジラ"].includes(name)) item.headings = [{ id: "safety", level: 2, text: "安全上の注意" }];
+    return item;
+  })])],
 };
 const settings = { course: "中級" as const, ...defaults("中級"), group: "水曜", month: "2026-09", focus: "クロールの息継ぎ" };
 const plan = buildPlan(settings, snapshot);
@@ -31,23 +36,124 @@ describe("月間案と振り返り", () => {
       for (const focus of ["", ...focusOptions[course]]) {
         const result = buildPlan({ ...settings, course, focus, ...defaults(course) }, snapshot);
         expect(validPlan(result).rounds).toHaveLength(4);
-        expect(result.rounds.every(row => row[3].name === result.rounds[0][3].name)).toBe(true);
+        const labels = result.rounds.map(row => row.find(item => item.focus)?.focusLabel);
+        if (focus) expect(labels).toEqual([focus, focus, focus, focus]);
+        else {
+          expect(labels[0]).toBe(labels[1]);
+          expect(labels[2]).toBe(labels[3]);
+          expect(labels[0]).not.toBe(labels[2]);
+        }
       }
     }
-    expect(plan.rounds[0].map(item => item.minutes)).toEqual([5, 8, 8, 12, 7, 8, 2]);
-    expect(plan.rounds[0].slice(1, 4).map(item => item.name)).toEqual(["バタ足", "背面キック", "中級｜息継ぎのリズムを保つ15m"]);
+    expect(plan.rounds[0].find(item => item.focus)?.name).toEqual("中級｜息継ぎのリズムを保つ15m");
     expect(() => buildPlan({ ...settings, focus: "公式にない練習" }, snapshot)).toThrow(Unavailable);
     expect(distance).toEqual({ 初級: 90, 中級: 150, 上級: 300 });
     expect(plan.rounds[0].slice(1, 5).reduce((sum, item) => sum + item.minutes, 0)).toBe(35);
-    expect(plan.rounds[0].map(item => item.name)).toMatchObject([
-      "全体挨拶・シャワー・準備", "バタ足", "背面キック", "中級｜息継ぎのリズムを保つ15m", "重点の復習", "遊び・片付け", "挨拶",
-    ]);
+    for (const row of plan.rounds) {
+      expect(row.map(item => item.minutes).sort((a, b) => a - b)).toEqual([2, 5, 7, 8, 8, 8, 12]);
+      expect(row.slice(1, 5).filter(item => item.name === "自由泳ぎ")).toHaveLength(1);
+      expect(row[0].name).toBe("全体挨拶・シャワー・準備");
+      expect(row[5].name).toBe("遊び・片付け");
+      expect(row[6].name).toBe("挨拶");
+    }
     for (const minutes of [10, 35, 40, 50, 180]) {
       const customized = buildPlan({ ...settings, count: 6, minutes, people: 7 }, snapshot);
       expect(validPlan(customized).rounds).toHaveLength(6);
     }
-    for (const focus of ["潜水", "クジラ", "ヘルパー無し", "潜る練習", "呼吸停止", "息ができない"]) {
+    for (const focus of ["クジラ", "潜水で息止め", "ヘルパー無し", "潜る練習", "呼吸停止", "息ができない"]) {
       expect(() => buildPlan({ ...settings, focus }, snapshot)).toThrow(Unavailable);
+    }
+  });
+
+  it("同じ条件を再現し、別案・週・月で練習を変え、自由泳ぎを全回に入れる", () => {
+    const manual = snapshot;
+    const combinations = new Set<string>();
+    for (const course of courses) {
+      const auto = { ...settings, course, focus: "", group: "", date: "2026-09-02" };
+      const selected = new Set<string>();
+      const positions = new Set<number>();
+      for (const count of [1, 4]) {
+        const input = { ...auto, count };
+        const initial = buildPlan(input, manual);
+        expect(buildPlan(input, manual)).toEqual(initial);
+        let previous = initial;
+        for (let variant = 0; variant < 16; variant++) {
+          const result = validPlan(buildPlan(input, manual, undefined, undefined, variant));
+          expect(result.dates).toEqual(initial.dates);
+          if (variant) expect(result.rounds).not.toEqual(previous.rounds);
+          previous = result;
+          for (const row of result.rounds) {
+            const free = row.findIndex(item => item.name === "自由泳ぎ");
+            positions.add(free);
+            expect(row.filter(item => item.name === "自由泳ぎ")).toHaveLength(1);
+            expect(row.slice(1, 5).reduce((sum, item) => sum + item.minutes, 0)).toBe(35);
+            expect(row[0].minutes).toBe(5);
+            expect(row[5].minutes).toBe(8);
+            expect(row[6].minutes).toBe(2);
+            expect(new Set(row.slice(1, 5).map(item => item.href)).size).toBe(4);
+            for (const item of row) {
+              selected.add(item.name);
+              if (item.name.startsWith("十二泳法")) combinations.add(item.name);
+              if (practiceSafety(item.name)) {
+                expect(item.name).toBe(course === "初級" ? "クジラ" : "潜水");
+                expect(practiceSafety(item.name)?.check).toContain("一人ずつ");
+                expect(practiceSafety(item.name)?.alternative).toContain("水");
+              }
+            }
+          }
+          if (count === 4) {
+            const labels = result.rounds.map(row => row.find(item => item.focus)?.focusLabel);
+            expect(labels[0]).toBe(labels[1]);
+            expect(labels[2]).toBe(labels[3]);
+            expect(labels[0]).not.toBe(labels[2]);
+          }
+        }
+        for (const date of ["2026-09-09", "2026-10-07"]) {
+          const next = buildPlan({ ...input, date, month: date.slice(0, 7) }, manual);
+          expect(next.rounds).not.toEqual(initial.rounds);
+        }
+      }
+      expect(positions).toEqual(new Set([1, 2, 4]));
+      expect(selected.has(course === "初級" ? "クジラ" : "潜水")).toBe(true);
+      expect(selected.has(course === "初級" ? "潜水" : "クジラ")).toBe(false);
+      if (course !== "上級") expect([...selected].some(name => name.includes("十二泳法"))).toBe(false);
+      for (const focus of focusOptions[course]) {
+        const result = buildPlan({ ...auto, focus }, manual);
+        expect(result.rounds.every(row => row.find(item => item.focus)?.focusLabel === focus)).toBe(true);
+      }
+    }
+    for (let variant = 0; variant < 12; variant++) {
+      const result = buildPlan({ ...settings, course: "上級", focus: "十二泳法", count: 1 }, manual, undefined, undefined, variant);
+      combinations.add(result.rounds[0].find(item => item.focus)!.name);
+    }
+    const expected = ["バタフライ", "背泳ぎ", "平泳ぎ", "クロール"].flatMap(hand =>
+      (hand === "背泳ぎ" ? ["背面キック", "仰向けで平泳ぎのキック", "仰向けでドルフィンキック"]
+        : ["バタ足", "平泳ぎのキック", "ドルフィンキック"]).map(foot =>
+        `十二泳法（手は${hand}、足は${foot}）`));
+    expect(combinations).toEqual(new Set(expected));
+  });
+
+  it("初期索引でも専用種目を照合し、休館を挟んでも重点の練習方法を変える", () => {
+    const index = manualIndex(snapshot);
+    for (const course of courses) {
+      for (const focus of focusOptions[course]) {
+        for (const date of ["2026-09-02", "2026-03-24"]) {
+          const input = { ...settings, course, focus, date, month: date.slice(0, 7) };
+          const result = validPlan(buildPlan(input, index));
+          expect(result).toEqual(buildPlan(input, snapshot));
+          const methods = result.rounds.map(row => {
+            const item = row.find(item => item.focus)!;
+            expect(item.focusLabel).toBe(focus);
+            if (focus === "潜水") expect(item.practice).toMatch(/短く潜り|短く潜って/);
+            expect(row.some(item => item.name === "自由泳ぎ")).toBe(true);
+            return item.name + item.practice;
+          });
+          expect(methods[0]).not.toEqual(methods[1]);
+          expect(methods[2]).not.toEqual(methods[3]);
+          const alternate = buildPlan(input, index, undefined, undefined, 1);
+          expect(alternate.rounds[0].find(item => item.focus)).not.toEqual(result.rounds[0].find(item => item.focus));
+        }
+      }
     }
   });
 
@@ -57,7 +163,7 @@ describe("月間案と振り返り", () => {
   });
 
   it("旧6行・空欄の評価とメモを読み取り、新規7行と混在させられる", () => {
-    const old = { ...plan, minutes: 40, rounds: plan.rounds.map(row => row.slice(0, 6).map((item, i) => ({
+    const old = { ...plan, minutes: 40, rounds: plan.rounds.map(row => row.filter(item => item.name !== "自由泳ぎ").map((item, i) => ({
       ...item, minutes: [4, 8, 8, 12, 4, 4][i],
     }))) };
     const value = { level: "簡単", notes: ["", ""], round: 1, scores: ["", "", "", "", "", ""] };
@@ -268,7 +374,7 @@ describe("月間案と振り返り", () => {
       ] };
     const pages = snapshot.pages.map(item => item.title === article.title ? article : item);
     const options = { ...settings, focus: "息継ぎで前の手が沈む" };
-    const selected = buildPlan(options, { ...snapshot, pages }).rounds[0][3];
+    const selected = buildPlan(options, { ...snapshot, pages }).rounds[0].find(item => item.focus)!;
     expect(selected.name).toBe("クロール");
     expect(selected.guidance?.map(hint => hint.label)).toEqual(["観察", "声かけ", "難しいときは", "発展", "安全"]);
     expect(selected.guidance?.[0].text).toBe("前の手が沈むのはいつか。");
@@ -285,33 +391,38 @@ describe("月間案と振り返り", () => {
     const post = { kind: "投稿", target: "ideas", created: snapshot.syncedAt, parent: "", reactions: 0, liked: false, id: "test" } as const;
     expect(eligibleIdeas([{ ...post, body: "クジラの練習" }], Date.now())).toEqual([]);
     const generate = vi.fn(async () => ({ index: 0, minutes: 8, note: "クジラを試す" }));
-    await expect(replaceExercise(plan, 1, 1, "別の練習", snapshot, [], generate)).rejects.toThrow(Unavailable);
+    const support = plan.rounds[0].findIndex(item => item.href && !item.focus && item.name !== "自由泳ぎ");
+    await expect(replaceExercise(plan, 1, support, "別の練習", snapshot, [], generate)).rejects.toThrow(Unavailable);
     expect(JSON.stringify(generate.mock.calls)).not.toMatch(/潜水|クジラ|ヘルパー無し/);
   });
 
   it("時間・用具・重点・カテゴリを検証して一つだけ変える", async () => {
-    const swap = (minutes: number, note: string) => replaceExercise(plan, 1, 1, "用具なし", snapshot, [],
+    const row = plan.rounds[0];
+    const support = row.findIndex(item => !item.focus && item.name !== "自由泳ぎ" && item.href);
+    const focus = row.findIndex(item => item.focus);
+    const swap = (minutes: number, note: string) => replaceExercise(plan, 1, support, "用具なし", snapshot, [],
       async () => ({ index: 0, minutes, note }));
     const adjusted = await swap(8, "短い距離で繰り返す");
-    expect(adjusted.rounds[0][1]).not.toEqual(plan.rounds[0][1]);
-    expect(adjusted.rounds[0].slice(2)).toEqual(plan.rounds[0].slice(2));
+    expect(adjusted.rounds[0][support]).not.toEqual(row[support]);
+    expect(adjusted.rounds[0].filter((_, i) => i !== support)).toEqual(row.filter((_, i) => i !== support));
     expect(adjusted.rounds.slice(1)).toEqual(plan.rounds.slice(1));
     expect(adjusted.focus).toEqual(plan.focus);
     await expect(swap(9, "短い距離で繰り返す")).rejects.toThrow(Unavailable);
     await expect(swap(8, "板を使う")).rejects.toThrow(Unavailable);
-    await expect(replaceExercise(plan, 1, 1, "簡単に", snapshot, [], async () => { throw new Error(); })).rejects.toThrow();
-    expect(plan.rounds[0][1].name).toBe("バタ足");
-    const different = await replaceExercise(plan, 1, 3, "別の練習", snapshot, [], async () => ({
+    await expect(replaceExercise(plan, 1, support, "簡単に", snapshot, [], async () => { throw new Error(); })).rejects.toThrow();
+    const alternative = { ...snapshot, pages: [...snapshot.pages, page("息継ぎの練習", "中級")] };
+    const different = await replaceExercise(plan, 1, focus, "別の練習", alternative, [], async () => ({
       index: 0, minutes: 12, note: "クロールで息継ぎのリズムを保ちます。",
     }));
-    expect(different.rounds[0][3].name).toBe("30mクロール｜帰りも息継ぎを続ける");
+    expect(different.rounds[0][focus].name).toMatch(/クロール|息継ぎ/);
     expect(different.focus).toBe(plan.focus);
-    expect(different.rounds[0][4].href).toBe(different.rounds[0][3].href);
-    expect(different.rounds[0][4].href).not.toBe(plan.rounds[0][4].href);
+    expect(different.rounds[0][focus].href).not.toBe(row[focus].href);
     const crawl = buildPlan({ ...settings, focus: "クロール" }, snapshot);
     const generate = vi.fn(async () => ({ index: 0, minutes: 8, note: "短く区切る" }));
-    const next = await replaceExercise(crawl, 1, 1, "別の練習", snapshot, [], generate);
-    expect(new Set(next.rounds[0].slice(1, 4).map(item => item.href)).size).toBe(3);
-    expect(JSON.stringify(generate.mock.calls)).not.toContain("背面キック");
+    const crawlSupport = crawl.rounds[0].findIndex(item => !item.focus && item.name !== "自由泳ぎ" && item.href);
+    const next = await replaceExercise(crawl, 1, crawlSupport, "別の練習", snapshot, [], generate);
+    expect(new Set(next.rounds[0].slice(1, 5).map(item => item.href)).size).toBe(4);
+    expect(JSON.stringify(generate.mock.calls)).not.toContain(crawl.rounds[0].find((item, i) =>
+      i !== crawlSupport && item.href && item.name !== "自由泳ぎ" && !item.focus)!.name);
   });
 });
