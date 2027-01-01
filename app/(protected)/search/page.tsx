@@ -1,7 +1,7 @@
 import { guideAvailable } from "@/src/components/guide/availability";
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import type { Metadata } from "next";
-import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
+import { ManualUnavailable, ManualNotice } from "@/src/components/manual-state";
 import { SearchForm } from "@/src/components/search-form";
 import { SearchScrollRestoration } from "@/src/components/manual-anchor-behavior";
 import { SearchResultLink } from "@/src/components/search-result-link";
@@ -34,11 +34,11 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   return (
     <div className="page-container standard-page search-page">
-      {source === "stale" ? <StaleWarning syncedAt={snapshot.syncedAt} warning={warning} /> : null}
       <SearchScrollRestoration query={query} />
       <header className="standard-page__header">
         <h1>マニュアルを探す</h1>
       </header>
+      <ManualNotice warning={warning} />
       <SearchForm defaultValue={query} />
 
       {query.trim() && !safety && searchTerms(query).length > 1 && <div className="guide-actions">

@@ -1,6 +1,6 @@
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import type { Metadata } from "next";
-import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
+import { ManualUnavailable, ManualNotice } from "@/src/components/manual-state";
 import { SearchForm } from "@/src/components/search-form";
 import { formatDate } from "@/src/lib/manuals/presentation";
 import { loadManualSnapshot } from "@/src/lib/manuals/server";
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default async function ManualsPage() {
   const result = await loadManualSnapshot();
   if (!result.ok) return <div className="page-container page-container--state"><ManualUnavailable /></div>;
-  const { snapshot, source, warning } = result.data;
+  const { snapshot, warning } = result.data;
   const root = snapshot.pages.find((page) => page.id === snapshot.rootPageId);
   const childrenByParent = new Map<string, ManualPage[]>();
   for (const page of snapshot.pages) {
@@ -27,10 +27,10 @@ export default async function ManualsPage() {
 
   return (
     <div className="page-container standard-page">
-      {source === "stale" ? <StaleWarning syncedAt={snapshot.syncedAt} warning={warning} /> : null}
       <header className="standard-page__header">
         <h1>すべてのマニュアル</h1>
       </header>
+      <ManualNotice warning={warning} />
       <SearchForm compact />
       <div className="manual-tree">
         {root ? <ManualTreeItem page={root} childrenByParent={childrenByParent} depth={0} /> : (

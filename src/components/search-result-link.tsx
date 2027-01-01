@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import type { ReactNode } from "react";
 import type { Answer } from "@/src/lib/guide/ai";
 import { rememberSearchPosition } from "./manual-anchor-behavior";

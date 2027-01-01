@@ -2,17 +2,13 @@ import Link from "next/link";
 import type { CachedManualSnapshot } from "@/src/lib/notion/cache";
 import { RetryButton } from "./retry-button";
 
-export function ManualUnavailable({ hasCache = false }: { hasCache?: boolean }) {
+export function ManualUnavailable() {
   return (
     <div className="state-panel" role="alert">
       <span aria-hidden="true">!</span>
       <div>
         <h1>マニュアルを取得できませんでした。</h1>
-        <p>
-          {hasCache
-            ? "最新情報を取得できなかったため、前回取得した内容を表示しています。"
-            : "時間を置いて、もう一度お試しください。"}
-        </p>
+        <p>時間を置いて、もう一度お試しください。</p>
         <div className="state-panel__actions">
           <RetryButton />
           <Link href="/">ホームに戻る</Link>
@@ -22,16 +18,15 @@ export function ManualUnavailable({ hasCache = false }: { hasCache?: boolean }) 
   );
 }
 
-export function StaleWarning({ syncedAt, warning }: {
-  syncedAt: string;
-  warning?: CachedManualSnapshot["warning"];
-}) {
-  const loading = warning === "initial" || warning === "index" || warning === "refreshing";
-  const date = new Date(syncedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" });
+export function ManualNotice({ warning }: { warning?: CachedManualSnapshot["warning"] }) {
   return (
-    <div className="stale-warning" role="status">
-      <strong>{warning === "index" ? "タイトル・見出しを表示中です。" : "前回取得した内容を表示しています。"}</strong>
-      <span>{loading ? "記事を開くとNotionの最新内容を確認します。" : "最新情報を取得できませんでした。"} 最終同期 {date}</span>
+    <div className="manual-notice">
+      <p>記事は外部のNotionから読み込むため、タップ後の表示に時間がかかることがあります。</p>
+      {warning === "stale-fallback" && <UpdateFailure />}
     </div>
   );
+}
+
+export function UpdateFailure() {
+  return <p className="stale-warning" role="status">最新の内容を確認できませんでした。</p>;
 }

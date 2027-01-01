@@ -1,12 +1,12 @@
 import { CourseLanes } from "@/src/components/course-lanes";
 import { guideAvailable } from "@/src/components/guide/availability";
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import { Feed } from "@/src/components/guide/feed";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ManualLoading } from "@/src/components/manual-loading";
 import { ManualPreferenceLists } from "@/src/components/manual-preferences";
-import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
+import { ManualUnavailable, ManualNotice } from "@/src/components/manual-state";
 import { SearchForm } from "@/src/components/search-form";
 import { SyncButton } from "@/src/components/sync-button";
 import { coachingReferenceAssets } from "@/src/lib/manuals/coaching-reference";
@@ -39,7 +39,7 @@ async function HomeContent() {
     );
   }
 
-  const { snapshot, source, warning } = result.data;
+  const { snapshot, warning } = result.data;
   const enabled = guideAvailable();
   const groups = fieldManualGroups(snapshot);
   const { courses } = coachingCourses(snapshot);
@@ -64,11 +64,8 @@ async function HomeContent() {
 
   return (
     <>
-      {source === "stale" || warning === "stale-fallback" ? (
-        <StaleWarning syncedAt={snapshot.syncedAt} warning={warning} />
-      ) : null}
-
       <div className="page-container home-content">
+        <ManualNotice warning={warning} />
         <div className="home-workspace">
           <div className="home-instruction">
             <section className="home-coaching-panel" aria-labelledby="home-coaching-title">
@@ -195,10 +192,6 @@ async function HomeContent() {
         </section>
 
         <footer className="sync-footer">
-          <div>
-            <small>最終同期</small>
-            <strong>{formatDate(snapshot.syncedAt, true) ?? "取得できません"}</strong>
-          </div>
           <SyncButton />
         </footer>
       </div>
@@ -267,7 +260,7 @@ function SecondaryManualSection({ groups }: { groups: FieldManualGroup[] }) {
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<ManualLoading variant="home" />}>
+    <Suspense fallback={<ManualLoading />}>
       <HomeContent />
     </Suspense>
   );

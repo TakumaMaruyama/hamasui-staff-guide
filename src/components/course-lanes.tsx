@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import type { CoachingCourse, CoachingCourseKey } from "@/src/lib/manuals/field-navigation";
 
 const courseLabels = {

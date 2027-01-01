@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import { useEffect, useState } from "react";
 import { fields, findConcerns, type Concern } from "@/src/lib/guide/concerns";
 import { emergencyWords } from "@/src/lib/guide/search";

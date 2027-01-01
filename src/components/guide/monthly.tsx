@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import { useEffect, useRef, useState } from "react";
 import { choices, courses, defaults, distance, practiceSafety, focusOptions, situationOptions, planLabel, roundDate, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
 import { dateLabel, nextOpenDay, schedule, todayJst, classNames } from "@/src/lib/guide/dates";

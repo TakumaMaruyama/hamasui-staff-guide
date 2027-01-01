@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import { Fragment, type ReactNode } from "react";
 import { blockAnchorId } from "@/src/lib/manuals/presentation";
 import type {

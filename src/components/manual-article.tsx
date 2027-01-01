@@ -1,5 +1,5 @@
 import { guideAvailable } from "@/src/components/guide/availability";
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import { Composer } from "@/src/components/guide/composer";
 import { blockAnchorId, formatDate } from "@/src/lib/manuals/presentation";
 import { isRoutineChecklistPage } from "@/src/lib/routine-checklist";

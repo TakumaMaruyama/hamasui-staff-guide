@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import type { Answer } from "@/src/lib/guide/ai";
 
 function revealHashTarget(): void {

@@ -912,28 +912,45 @@ h1, h2, h3, h4 {
   font-size: 1.0625rem;
 }
 .concern-fields button[aria-pressed="true"] { color: white; background: #006873; }
-.concern-finder h2 { font-size: 1.25rem; }
-.concern-finder > h2 { margin-block: 24px 8px; }
-.concern-finder .section-heading { align-items: center; }
+.concern-finder h2 { font-size: 1.25rem; line-height: 1.4; }
+.concern-finder > h2 { margin-block: 32px 12px; }
+.concern-finder .section-heading { align-items: center; margin-bottom: 12px; }
 .concern-finder .section-heading button { color: #006873; min-height: 48px; font-weight: 700; }
-.concern-question, .concern-topics button { border-bottom: 1px solid var(--line); }
+.concern-question, .concern-topics button {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+
 .concern-question button, .concern-topics button {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 56px;
-  padding-block: 12px;
+  min-height: 58px;
+  padding: 14px 16px;
   font-size: 1.0625rem;
   line-height: 1.5;
-  font-weight: 700;
+  font-weight: 600;
   text-align: left;
+  overflow-wrap: anywhere;
 }
-.concern-question button span:last-child, .concern-topics button span { color: #006873; flex: none; }
+
+.concern-question button span:last-child, .concern-topics button span {
+  color: #006873;
+  flex: none;
+  font-size: 1.25rem;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.concern-question:has([aria-expanded="true"]) { border-color: #006873; }
+.concern-question button:hover, .concern-topics button:hover { background: var(--blue-50); border-radius: 12px; }
 .concern-question button small { display: block; color: var(--muted); font-size: .875rem; }
 .concern-question button[aria-expanded="true"] { color: #006873; }
-.concern-question > div { padding: 14px; border-radius: 10px; background: #e3f5f5; margin-bottom: 12px; }
+.concern-question > div { padding: 14px 16px; border-radius: 0 0 11px 11px; background: #e3f5f5; }
 .concern-question p { white-space: pre-line; line-height: 1.75; }
 .concern-finder a { display: flex; align-items: center; min-height: 48px; color: #006873; font-weight: 700; }
 .concern-finder .concern-urgent { color: #a13915; }

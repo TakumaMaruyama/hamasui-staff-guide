@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import { usePathname } from "next/navigation";
 
 const items = [

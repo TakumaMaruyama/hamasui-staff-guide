@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import { notionPageIdFromHref, type InternalManualLinks } from "@/src/lib/manuals/notion-page-links";
 import type { ManualRichText as ManualRichTextValue } from "@/src/types/manual";
 

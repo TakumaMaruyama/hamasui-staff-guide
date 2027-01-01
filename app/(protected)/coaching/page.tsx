@@ -1,11 +1,11 @@
 import { CourseLanes } from "@/src/components/course-lanes";
 import { guideAvailable } from "@/src/components/guide/availability";
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import { LessonLinks } from "@/src/components/guide/feed";
 import type { Metadata } from "next";
 import { setTimeout as delay } from "node:timers/promises";
 import { ImageLightbox } from "@/src/components/image-lightbox";
-import { ManualUnavailable, StaleWarning } from "@/src/components/manual-state";
+import { ManualUnavailable, ManualNotice } from "@/src/components/manual-state";
 import { coachingReferenceAssets, type CoachingReferenceAsset } from "@/src/lib/manuals/coaching-reference";
 import {
   coachingCourseKeyFromParam,
@@ -70,9 +70,6 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
 
   return (
     <>
-      {source === "stale" || warning === "stale-fallback" ? (
-        <StaleWarning syncedAt={snapshot.syncedAt} warning={warning} />
-      ) : null}
       <div className="page-container standard-page coaching-page">
         <header className="standard-page__header">
           <h1>指導を探す</h1>
@@ -84,6 +81,7 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
             : "担当するコースを選ぶと、必要な種目だけを確認できます。"}</p>
         </header>
 
+        <ManualNotice warning={warning} />
         <details className="coaching-reference" id="coaching-map">
           <summary>指導の全体像を見る</summary>
           <p>昇級はすべての基準を満たし、本人に次の級へ進みたい気持ちがあることが条件です。</p>

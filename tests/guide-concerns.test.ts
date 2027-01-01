@@ -62,13 +62,13 @@ describe("公式記事から悩みを探す", () => {
       ok: true, page: source.find(item => item.id === page.id), fallback: false,
     }));
     const page = await ConcernsPage();
-    expect(page.props.children[1].props.entries).toHaveLength(4);
+    expect(page.props.children[2].props.entries).toHaveLength(4);
     expect(loadCurrentPage).toHaveBeenCalledTimes(4);
     expect(checkAccess).toHaveBeenCalledWith([expect.objectContaining({ id: "target" })], expect.anything(), true);
     checkAccess.mockRejectedValueOnce({ status: 403 });
-    expect((await ConcernsPage()).props.children[1].props.entries).toEqual([]);
+    expect((await ConcernsPage()).props.children[2].props.entries).toEqual([]);
     vi.mocked(loadCurrentPage).mockResolvedValue({ ok: true, page: source[0], fallback: true });
-    expect((await ConcernsPage()).props.children[1].props.entries).toEqual([]);
+    expect((await ConcernsPage()).props.children[2].props.entries).toEqual([]);
   });
 
   it("緊急の資料に結び付く悩みは安全案内を優先する", () => {

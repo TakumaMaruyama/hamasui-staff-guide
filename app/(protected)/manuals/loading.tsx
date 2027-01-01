@@ -1,5 +1,1 @@
-import { ManualLoading } from "@/src/components/manual-loading";
-
-export default function Loading() {
-  return <ManualLoading variant="list" />;
-}
+export { ManualLoading as default } from "@/src/components/manual-loading";

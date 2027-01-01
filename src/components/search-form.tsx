@@ -1,16 +1,24 @@
 "use client";
 
+import { useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { ManualLoading } from "./manual-loading";
+
 type SearchFormProps = {
   defaultValue?: string;
   compact?: boolean;
 };
 
 export function SearchForm({ defaultValue = "", compact = false }: SearchFormProps) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
   return (
     <form
       action="/search"
       onSubmit={event => {
+        event.preventDefault();
         const query = new FormData(event.currentTarget).get("q");
+        startTransition(() => router.push("/search?q=" + encodeURIComponent(String(query ?? ""))));
         try { sessionStorage.setItem("hamasui:search", String(query ?? "").slice(0, 120)); }
         catch { /* Manual search remains available. */ }
       }}
@@ -32,6 +40,7 @@ export function SearchForm({ defaultValue = "", compact = false }: SearchFormPro
         />
         <button type="submit">検索</button>
       </div>
+      {pending && <ManualLoading />}
     </form>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { ManualLink as Link } from "@/src/components/manual-link";
 import { useEffect, useSyncExternalStore } from "react";
 import {
   clearRecentPages,

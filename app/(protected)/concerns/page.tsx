@@ -1,3 +1,4 @@
+import { ManualNotice } from "@/src/components/manual-state";
 import { ConcernFinder } from "@/src/components/guide/concern-finder";
 import { concernsFrom, concernSources } from "@/src/lib/guide/concerns";
 import { loadCurrentPage, loadManualSnapshot } from "@/src/lib/manuals/server";
@@ -36,6 +37,7 @@ export default async function ConcernsPage() {
   return (
     <div className="page-container standard-page concern-page">
       <header className="standard-page__header"><h1>悩みから探す</h1></header>
+      <ManualNotice warning={result.ok ? result.data.warning : undefined} />
       <ConcernFinder entries={entries} />
     </div>
   );
