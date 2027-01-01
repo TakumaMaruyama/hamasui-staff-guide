@@ -46,7 +46,10 @@ function setup(age = 0) {
 }
 
 describe("Autoscale manual startup", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it.each([403, 404])("blocks the first home and search reads when the root is unavailable (%i)", async status => {
     const fixture = setup();
@@ -120,6 +123,61 @@ describe("Autoscale manual startup", () => {
     fixture.parents.article = parent("outside");
     expect(await repo.getPage(data, page)).toBeUndefined();
     expect(fixture.gateway.listBlockChildren).toHaveBeenCalledTimes(1);
+    release();
+  });
+
+  it.each(["緊急時対応", "顔つけ"])("keeps source order and limits concurrent section reads for %s", async title => {
+    const fixture = setup();
+    fixture.children.course = [child("article", title)];
+    const { repo, page, data, release } = await fixture.cold();
+    const sections = Array.from({ length: 8 }, (_, index) => ({
+      id: "section-" + index, type: "toggle", has_children: true, toggle: { rich_text: [{ plain_text: "手順" + index }] },
+    }));
+    fixture.children.article = [heading, ...sections];
+    const delays = [200, 100, 100, 200, 100, 200, 100, 200];
+    let active = 0;
+    let peak = 0;
+    const completed: string[] = [];
+    vi.useFakeTimers();
+    fixture.gateway.listBlockChildren.mockImplementation(async id => {
+      if (id === "article") return { results: fixture.children.article, hasMore: false };
+      const index = sections.findIndex(section => section.id === id);
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setTimeout(resolve, delays[index]));
+      active--;
+      completed.push(id);
+      return { results: [{ ...body("本文" + index), id: "text-" + index }], hasMore: false };
+    });
+    const result = repo.getPage(data, page, true);
+    await vi.advanceTimersByTimeAsync(700);
+    if (title === "緊急時対応") expect(completed).toHaveLength(8);
+    await vi.runAllTimersAsync();
+    const current = await result;
+    expect(peak).toBe(title === "緊急時対応" ? 2 : 1);
+    expect(current?.blocks.map(block => block.id)).toEqual([heading.id, ...sections.map(block => block.id)]);
+    const expected = ["見出し", ...sections.flatMap((_, i) => ["手順" + i, "本文" + i])];
+    expect(current?.plainText).toBe(expected.join("\n"));
+    expect(fixture.gateway.listBlockChildren).toHaveBeenCalledTimes(10);
+    release();
+  });
+
+  it.each([403, 404, 503])("does not return an old emergency article after a section fails (%i)", async status => {
+    const fixture = setup();
+    fixture.children.course = [child("article", "緊急時対応")];
+    const { repo, page, data, release } = await fixture.cold();
+    const sections = ["one", "two", "three"].map(id => ({ id, type: "toggle", has_children: true, toggle: {} }));
+    const wait = Promise.withResolvers<{ results: NotionRecord[]; hasMore: boolean }>();
+    fixture.gateway.listBlockChildren.mockImplementation(async id => {
+      if (id === "article") return { results: sections, hasMore: false };
+      if (id === "one") throw { status };
+      return wait.promise;
+    });
+    const result = repo.getPage(data, page, true);
+    if (status === 503) await expect(result).rejects.toMatchObject({ status });
+    else expect(await result).toBeUndefined();
+    wait.resolve({ results: [], hasMore: false });
+    await new Promise(resolve => setImmediate(resolve));
+    expect(fixture.gateway.listBlockChildren.mock.calls.map(([id]) => id)).toEqual(["root", "article", "one", "two"]);
     release();
   });
 

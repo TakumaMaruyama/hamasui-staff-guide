@@ -69,6 +69,9 @@ export function officialSearch(snapshot: ManualSnapshot, query: string) {
   const promotion = /昇級|進級|級が上が|次の級|クラスが上が/.test(query);
   const situation = terms.length > 1 && !emergency;
   const priority = aliases.find(([pattern]) => pattern.test(terms[0]))?.[1];
+  // A symptom usually points to the main technique article. A stated distance
+  // or a promotion question should keep its more specific result.
+  const preferTechnique = situation && !promotion && !/\d+\s*(?:m|メートル)|往復|帰り/.test(terms[0]);
   for (const [index, term] of terms.entries()) {
     for (const result of searchManual(snapshot, term)) {
       const page = result.page;
@@ -78,6 +81,7 @@ export function officialSearch(snapshot: ManualSnapshot, query: string) {
       let score = title === term ? 400 : title.includes(term) ? 300 : result.score;
       if (index === 0) score += 500;
       if (priority && title.includes(priority) && situation) score += 120;
+      if (preferTechnique && title === priority) score += 300;
       if (promotion && (title === "指導内容" || /昇級|進級/.test(title))) score += 400;
       if (promotion && page.headings.some(heading => terms.includes(normalizeSearchText(heading.text)))) {
         score += title.endsWith("コース") ? 1800 : 1000;

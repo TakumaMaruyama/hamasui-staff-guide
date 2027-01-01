@@ -301,6 +301,25 @@ describe("検索", () => {
     expect(store.list).not.toHaveBeenCalled();
   });
 
+  it("症状の検索では泳法を、距離や目的を指定した検索では該当の練習を優先する", () => {
+    const crawl = "クロール";
+    const distance = "30mクロール｜帰りも息継ぎを続ける";
+    const pages = [distance, crawl, "緊急時対応", "初級コース"].map(title => ({
+      ...snapshot.pages[0], title, id: title, plainText: "",
+      headings: (title === crawl ? ["顔を横に向けたときに沈む", "反対の腕を回すと、前の手も動く"]
+        : title === "初級コース" ? ["中級コースへの昇級基準"] : [])
+        .map((text, index) => ({ id: String(index), level: 3 as const, text })),
+    }));
+    for (const query of ["息継ぎで前の手が沈む", "顔を横に向けると頭が上がる", "前の腕が動く"]) {
+      expect(officialSearch({ ...snapshot, pages }, query)[0]?.page.title).toBe(crawl);
+    }
+    for (const query of ["30mクロール", "30mで前の手が沈む", "帰りまで泳げない"]) {
+      expect(officialSearch({ ...snapshot, pages }, query)[0]?.page.title).toBe(distance);
+    }
+    expect(officialSearch({ ...snapshot, pages }, "中級への進級基準")[0]?.page.title).toBe("初級コース");
+    expect(officialSearch({ ...snapshot, pages }, "息継ぎで119番")[0]?.page.title).toBe("緊急時対応");
+  });
+
   it("現場の言い回しと進級・昇級の表記ゆれから公式記事を探す", () => {
     const cases = [
       ["帰りまで泳げない", "30mクロール｜帰りも息継ぎを続ける"],

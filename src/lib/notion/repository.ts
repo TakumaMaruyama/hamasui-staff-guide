@@ -218,6 +218,7 @@ export class NotionManualRepository {
   }
 
   private async fetchSnapshot(single?: ManualPage, index?: ManualSnapshot, rootPage?: NotionRecord): Promise<ManualSnapshot> {
+    const emergency = single?.title.trim() === "緊急時対応";
     const pages: ManualPage[] = [];
     const pageIds = new Set<string>();
     const pagesById = new Map<string, ManualPage>();
@@ -313,8 +314,24 @@ export class NotionManualRepository {
       const blocks: ManualBlock[] = [];
       try {
         const rawBlocks = await listAllChildren(pageId);
-        for (const rawBlock of rawBlocks) {
-          blocks.push(await fetchBlock(rawBlock, depth + 1, new Set()));
+        // Independent emergency sections can be fetched together. Keep the
+        // original order even if the second request completes first.
+        let next = 0;
+        const readSections = async () => {
+          while (next < rawBlocks.length) {
+            const position = next++;
+            blocks[position] = await fetchBlock(rawBlocks[position], depth + 1, new Set());
+          }
+        };
+        if (emergency) {
+          try {
+            await Promise.all([readSections(), readSections()]);
+          } catch (error) {
+            next = rawBlocks.length;
+            throw error;
+          }
+        } else {
+          await readSections();
         }
       } catch (error) {
         if (isUnavailable(error)) this.revoke(pageId);
@@ -432,7 +449,12 @@ export class NotionManualRepository {
         type !== "child_database"
       ) {
         const rawChildren = await listAllChildren(id);
-        children = await Promise.all(rawChildren.map((child) => fetchBlock(child, depth + 1, nextAncestry)));
+        if (emergency) {
+          // No additional fan-out inside either of the two active sections.
+          for (const child of rawChildren) children.push(await fetchBlock(child, depth + 1, nextAncestry));
+        } else {
+          children = await Promise.all(rawChildren.map(child => fetchBlock(child, depth + 1, nextAncestry)));
+        }
       }
       return blockFromNotion(rawBlock, children, childPageSlug);
     };
