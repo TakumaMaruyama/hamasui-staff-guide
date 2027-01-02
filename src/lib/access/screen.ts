@@ -22,8 +22,8 @@ h1{font-size:1.5em}h2{font-size:1.15em}h3{font-size:1em;margin-top:18px}
 p{margin:10px 0}section,details{background:white;border:1px solid #d5e4e8;border-radius:16px;margin:16px 0;padding:18px}
 summary{cursor:pointer;color:#0b2742;font-weight:bold;min-height:44px;overflow-wrap:anywhere}
 label{font-weight:bold;display:block;margin:10px 0}
-button,input{font:inherit;min-height:48px;border-radius:10px;padding:10px 14px}
-input{width:100%;margin:6px 0;border:1px solid #abc4cd;color:#142b3c;background:white}
+button,input,textarea{font:inherit;min-height:48px;border-radius:10px;padding:10px 14px}
+input,textarea{width:100%;margin:6px 0;border:1px solid #abc4cd;color:#142b3c;background:white}
 button{border:1px solid #006b78;background:#006b78;color:white;font-weight:bold;cursor:pointer;margin:6px 6px 6px 0}
 button:disabled{opacity:.65;cursor:wait}
 button.secondary{background:white;color:#006b78}
@@ -35,6 +35,10 @@ small,.muted{color:#486273;font-size:.92em}
 #notice{color:#a23319;font-weight:bold}
 #issued{background:#edfafa;border-color:#008e9e}
 #issued input{font:16px monospace}
+#issued label[hidden]{display:none}
+#issued textarea{display:block;resize:vertical;font-size:16px;font-weight:normal;overflow-wrap:anywhere}
+#recipient{font-weight:bold;overflow-wrap:anywhere}
+#copy{width:100%}
 header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 </style></head><body><main>${body}</main>
 <script nonce="${nonce}">${script}</script></body></html>`, {
@@ -80,7 +84,7 @@ export const postScript = `
     }
   }
   addEventListener("pagehide", () => {
-    document.querySelectorAll("input").forEach(field => field.value = "");
+    document.querySelectorAll("input, textarea").forEach(field => field.value = "");
     document.body.hidden = true;
   });
   addEventListener("pageshow", event => {

@@ -27,8 +27,7 @@ function staffRow(staff: Staff, devices: Device[], invites: Invite[]) {
     ${action("rename", "表示名を変更", staff.name + "さんの表示名を変更します。", "", nameField("表示名", staff.name), true)}
     ${staff.active ? `
       <h3>端末を追加</h3>
-      ${action("issue", "登録リンクを発行", staff.name + "さんの端末を追加します。", "",
-        nameField("端末名（例　スマホ、パソコン）"))}
+      ${action("issue", "登録リンクを発行", staff.name + "さんの新しい端末に登録リンクを発行します。")}
       <h3>未使用の登録リンク</h3>
       ${invites.map(invite => `<div class="row">
         <strong>${escape(invite.name)}</strong><br><small>期限 ${date(invite.expires)}</small><br>
@@ -76,9 +75,11 @@ export async function GET(request: Request) {
       ${notice}
       <section id="issued" hidden>
         <h2>登録リンクを発行しました</h2>
-        <p>本人にだけ送ってください。発行から7日以内に1回使えます。</p>
-        <label>登録リンク<input readonly autocomplete="off"></label>
-        <button type="button" id="copy">リンクをコピー</button>
+        <p id="recipient"></p>
+        <button type="button" id="copy">案内文とリンクをコピー</button>
+        <button type="button" id="copy-link" class="secondary">リンクだけコピー</button>
+        <label>送る案内文<textarea rows="8" readonly autocomplete="off"></textarea></label>
+        <label id="manual-link" hidden>登録リンク<input readonly autocomplete="off"></label>
         <p role="status" id="copied"></p>
         <button type="button" id="done" class="secondary">一覧に戻る</button>
       </section>
@@ -92,22 +93,30 @@ export async function GET(request: Request) {
           invites.filter(item => item.staff === person.id))).join("") || "<p>スタッフを追加してください。</p>"}
       </div>`, postScript + `
       const issued = document.getElementById("issued");
+      const messageField = issued.querySelector("textarea");
       const link = issued.querySelector("input");
       const list = document.getElementById("list");
       const selected = document.querySelector('[data-staff="' + history.state?.staff + '"]');
       if (selected) selected.open = true;
-      document.getElementById("copy").addEventListener("click", async () => {
+      async function copy(field, label) {
         const status = document.getElementById("copied");
-        link.select();
+        const manualLink = document.getElementById("manual-link");
+        manualLink.hidden = true;
         try {
-          await navigator.clipboard.writeText(link.value);
-          status.textContent = "コピーしました。";
+          await navigator.clipboard.writeText(field.value);
+          status.textContent = label + "をコピーしました。本人にだけ送ってください。";
         } catch {
-          status.textContent = "選択したリンクをコピーしてください。";
+          manualLink.hidden = field !== link;
+          field.focus();
+          field.select();
+          status.textContent = "選択した" + label + "を手動でコピーしてください。";
         }
-      });
+      }
+      document.getElementById("copy").addEventListener("click", () => copy(messageField, "案内文とリンク"));
+      document.getElementById("copy-link").addEventListener("click", () => copy(link, "リンク"));
       document.getElementById("done").addEventListener("click", () => {
         link.value = "";
+        messageField.value = "";
         location.reload();
       });
       document.addEventListener("submit", async event => {
@@ -124,11 +133,18 @@ export async function GET(request: Request) {
           location.reload();
           return;
         }
+        document.getElementById("recipient").textContent = result.staffName + " さん ・ " + result.deviceName;
         link.value = ${JSON.stringify(origin)} + "/register#" + result.token;
+        messageField.value = [
+          "はまスイ スタッフガイドの端末登録をお願いします。",
+          "下のリンクを普段使うブラウザで開き、「この端末を登録する」を押してください。",
+          "登録後はホームをブックマークしてください。",
+          "本人専用のリンクです。発行から7日以内に1回だけ使えます。",
+          link.value
+        ].join("\\n");
         list.hidden = true;
         issued.hidden = false;
-        link.focus();
-        link.select();
+        document.getElementById("copy").focus();
       });
     `);
   } catch {

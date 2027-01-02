@@ -66,7 +66,7 @@ async function account() {
   const session = await login();
   await post("add", { name: "テストスタッフ" }, session);
   const staff = (await db.query<{ id: string }>("SELECT id FROM guide_staff")).rows[0].id;
-  const issue = async (name: string) => (await (await post("issue", { staff, name }, session)).json()).token;
+  const issue = async () => (await (await post("issue", { staff }, session)).json()).token;
   return { staff, session, issue };
 }
 
@@ -110,10 +110,10 @@ describe("スタッフの端末登録と管理", () => {
 
   it("プレビューでは消費せず、使用済みと期限切れを拒否し、端末ごとに停止する", async () => {
     const { staff, session, issue } = await account();
-    const first = await issue("スマホ");
-    const second = await issue("パソコン");
-    const expired = await issue("期限切れ");
-    await db.query("UPDATE guide_invites SET expires_at = now() WHERE device_name = '期限切れ'");
+    const first = await issue();
+    const second = await issue();
+    const expired = await issue();
+    await db.query("UPDATE guide_invites SET expires_at = now() WHERE device_name = '端末3'");
     expect((await post("register", { token: expired })).status).toBe(400);
     expect((await registration().text())).not.toContain(first);
     const registered = await post("register", { token: first });
@@ -129,35 +129,62 @@ describe("スタッフの端末登録と管理", () => {
     await post("disable", { staff, id }, session);
     const statuses = await Promise.all([phone, pc].map(value => staffSession(new Headers({ cookie: value }))));
     expect(statuses.filter(Boolean)).toHaveLength(1);
-    const invite = await issue("新規端末");
+    const invite = await issue();
     await post("stop", { staff }, session);
     await post("resume", { staff }, session);
     expect(await staffSession(new Headers({ cookie: pc }))).toBeNull();
     expect(await staffSession(new Headers({ cookie: phone }))).toBeNull();
     expect((await post("register", { token: invite })).status).toBe(400);
+    expect((await (await post("issue", { staff }, session)).json()).deviceName).toBe("端末5");
   });
 
   it("再発行と取消で元のリンクを失効させ、最終利用日と有効期間を延長する", async () => {
     const { staff, session, issue } = await account();
-    const old = await issue("端末");
+    const old = await issue();
     const id = (await db.query<{ id: string }>("SELECT id FROM guide_invites")).rows[0].id;
     const renewed = await (await post("reissue", { staff, id }, session)).json();
+    expect(renewed.deviceName).toBe("端末1");
     expect((await post("register", { token: old })).status).toBe(400);
     const device = cookie(await post("register", { token: renewed.token }));
     await db.query("UPDATE guide_devices SET last_seen = now() - interval '10 days', expires_at = now() + interval '2 days'");
     const result = await staffSession(new Headers({ cookie: device }), true);
     expect(result?.refreshed).toContain("Max-Age=34560000");
-    const cancelled = await issue("取消");
-    const pending = (await db.query<{ id: string }>("SELECT id FROM guide_invites WHERE device_name = '取消'")).rows[0].id;
+    const cancelled = await issue();
+    const pending = (await db.query<{ id: string }>("SELECT id FROM guide_invites WHERE device_name = '端末2'")).rows[0].id;
     await post("cancel", { staff, id: pending }, session);
     expect((await post("register", { token: cancelled })).status).toBe(400);
     await db.query("UPDATE guide_devices SET expires_at = now()");
     expect(await staffSession(new Headers({ cookie: device }))).toBeNull();
   });
 
+  it("スタッフ別に採番し、旧名称や手入力の番号を維持する", async () => {
+    const { staff, session } = await account();
+    await post("add", { name: "別のスタッフ" }, session);
+    const other = (await db.query<{ id: string }>("SELECT id FROM guide_staff WHERE id <> $1", [staff])).rows[0].id;
+    const first = await (await post("issue", { staff, name: "端末99" }, session)).json();
+    expect(first.deviceName).toBe("端末1");
+    expect(first.staffName).toBe("テストスタッフ");
+    expect((await (await post("issue", { staff: other }, session)).json()).deviceName).toBe("端末1");
+    await db.query("UPDATE guide_invites SET device_name = 'スマホ' WHERE staff_id = $1", [staff]);
+    const legacy = (await db.query<{ id: string }>("SELECT id FROM guide_invites WHERE staff_id = $1", [staff])).rows[0].id;
+    const renewed = await (await post("reissue", { staff, id: legacy }, session)).json();
+    expect(renewed.deviceName).toBe("スマホ");
+    expect((await post("register", { token: renewed.token })).status).toBe(200);
+    await db.query("UPDATE guide_invites SET device_name = '端末３' WHERE id = $1", [legacy]);
+    const next = await (await post("issue", { staff }, session)).json();
+    expect(next.deviceName).toBe("端末4");
+    const names = await db.query<{ device_name: string }>("SELECT device_name FROM guide_invites WHERE staff_id = $1", [staff]);
+    expect(names.rows.map(row => row.device_name).sort()).toEqual(["スマホ", "端末4", "端末３"]);
+    const html = await (await admin(new Request(origin + "/admin", { headers: { cookie: session } }))).text();
+    expect(html).toContain("案内文とリンクをコピー");
+    expect(html).toContain("リンクだけコピー");
+    expect(html).not.toContain("端末名（");
+    expect(html).not.toContain(next.token);
+  });
+
   it("DB障害と本番設定不足では拒否する", async () => {
     const { issue } = await account();
-    const device = cookie(await post("register", { token: await issue("端末") }));
+    const device = cookie(await post("register", { token: await issue() }));
     const request = new NextRequest(origin, { headers: { cookie: device } });
     expect((await proxy(request)).headers.get("x-middleware-next")).toBe("1");
     vi.stubEnv("GUIDE_ADMIN_PASSWORD", "");

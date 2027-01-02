@@ -95,7 +95,8 @@ export async function manage(headers: Headers, input: Record<string, unknown>) {
       return {};
     }
     const staff = id(input.staff);
-    const account = await db.query("SELECT active FROM guide_staff WHERE id = $1 FOR UPDATE", [staff]);
+    const account = await db.query<{ active: boolean; display_name: string }>(
+      "SELECT active, display_name FROM guide_staff WHERE id = $1 FOR UPDATE", [staff]);
     if (!account.rowCount) throw new InvalidAction();
     if (input.action === "rename") {
       await db.query("UPDATE guide_staff SET display_name = $2 WHERE id = $1", [staff, name(input.name)]);
@@ -123,19 +124,29 @@ export async function manage(headers: Headers, input: Record<string, unknown>) {
       if (!result.rowCount) throw new InvalidAction();
       return {};
     }
+    let deviceName: string;
     if (input.action === "cancel" || input.action === "reissue") {
       const result = await db.query(`
         UPDATE guide_invites SET revoked_at = now() WHERE id = $1 AND staff_id = $2
           AND used_at IS NULL AND revoked_at IS NULL RETURNING device_name`, [id(input.id), staff]);
       if (!result.rowCount) throw new InvalidAction();
       if (input.action === "cancel") return {};
-      input = { action: "issue", name: result.rows[0].device_name };
+      deviceName = result.rows[0].device_name;
+    } else if (input.action === "issue") {
+      // The staff row is locked through the insert. Include the entire history
+      // so even cancelled and expired numbers stay reserved for this staff member.
+      const next = await db.query<{ device_name: string }>(`
+        SELECT '端末' || (COALESCE(MAX(substring(normalize(device_name, NFKC)
+          FROM '^端末 *([0-9]+)$')::numeric), 0) + 1)::text AS device_name
+        FROM guide_invites WHERE staff_id = $1`, [staff]);
+      deviceName = next.rows[0].device_name;
+    } else {
+      throw new InvalidAction();
     }
-    if (input.action !== "issue") throw new InvalidAction();
     const token = newToken();
     const issued = await db.query(`
       INSERT INTO guide_invites(id, staff_id, device_name, token_hash) VALUES ($1, $2, $3, $4)
-      RETURNING expires_at AS expires`, [randomUUID(), staff, name(input.name), digest(token)]);
-    return { token, expires: issued.rows[0].expires };
+      RETURNING expires_at AS expires`, [randomUUID(), staff, deviceName, digest(token)]);
+    return { token, expires: issued.rows[0].expires, staffName: account.rows[0].display_name, deviceName };
   });
 }
