@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { manualIndex } from "@/src/lib/notion/initial-manual";
 import type { ManualPage, ManualSnapshot } from "@/src/types/manual";
-import { buildPlan, practiceSafety, catalog, courses, defaults, distance, eligibleIdeas, directFeedback, directTarget, directRecords, feedback, focusOptions, planLabel, propose, reflectionText, replaceExercise, savedPlans, settings as readSettings, validPlan, type Plan } from "@/src/lib/guide/menu";
+import { buildPlan, practiceSafety, reviewMinutes, catalog, courses, defaults, distance, eligibleIdeas, directFeedback, directTarget, directRecords, feedback, focusOptions, planLabel, propose, reflectionText, replaceExercise, savedPlans, settings as readSettings, validPlan, type Plan } from "@/src/lib/guide/menu";
 import { dateError, dateLabel, nextOpenDay, schedule, todayJst, validDate } from "@/src/lib/guide/dates";
 import { BadInput, Unavailable, type Entry } from "@/src/lib/guide/records";
 
@@ -155,6 +155,98 @@ describe("月間案と振り返り", () => {
         }
       }
     }
+  });
+
+  it("実際に選ばれる方法を記事ごとに数え、コースをまたぐ共通練習は一度だけ数える", () => {
+    const all = new Set<string>();
+    const expected = {
+      初級: { 顔つけ: 4, バタ足: 5, ラッコ: 3, "ボビング（水中ジャンプ）": 3, クジラ: 3 },
+      中級: { バタ足: 5, 背面キック: 4, クロール: 4, 潜水: 3, "中級｜息継ぎのリズムを保つ15m": 3, "30mクロール｜帰りも息継ぎを続ける": 3 },
+      上級: { クロール: 4, 潜水: 3, バタフライ: 3, 背泳ぎ: 3, 平泳ぎ: 3, ターン: 3 },
+    };
+    for (const course of courses) {
+      const methods = new Map<string, Set<string>>();
+      for (let variant = 0; variant < 30; variant++) {
+        const input = { ...settings, course, focus: "", date: "2026-09-02", count: 1 };
+        const row = buildPlan(input, snapshot, undefined, undefined, variant).rounds[0];
+        for (const item of row.slice(1, 5)) {
+          expect(item.review).toBeUndefined();
+          if (item.name === "自由泳ぎ" || item.name.startsWith("十二泳法")) continue;
+          expect(item.href).toBe("/manual/" + encodeURIComponent(item.name));
+          expect(item.practice).toBeTruthy();
+          const choices = methods.get(item.name) ?? new Set<string>();
+          choices.add(item.practice!);
+          methods.set(item.name, choices);
+          all.add(item.practice!);
+        }
+      }
+      expect(Object.fromEntries([...methods].map(([name, list]) => [name, list.size]))).toEqual(expected[course]);
+    }
+    expect(all.size).toBe(47);
+    expect([...all].join(" ")).toMatch(/おもちゃまで板キック/);
+    expect([...all].join(" ")).toMatch(/かかとジャンプ/);
+    expect([...all].join(" ")).toMatch(/ジャンプバタフライ/);
+  });
+
+  it("重点の復習と発展を2・4回目の時間内に収め、休館を挟んでも前回の動きを引き継ぐ", () => {
+    for (const course of courses) {
+      for (const focus of ["", ...focusOptions[course]]) {
+        for (const minutes of [10, 50, 180]) {
+          for (const date of ["2026-03-24", "2026-12-22", "2026-09-02"]) {
+            const input = { ...settings, course, focus, minutes, date, month: date.slice(0, 7) };
+            for (let variant = 0; variant < 6; variant++) {
+              const result = validPlan(buildPlan(input, snapshot, undefined, undefined, variant));
+              const core = result.rounds.map(row => row.find(item => item.focus)!);
+              for (const i of [0, 2]) {
+                const [first, next] = [core[i], core[i + 1]];
+                expect(first.review).toBeUndefined();
+                expect(next.focusLabel).toBe(first.focusLabel);
+                expect(next.href).toBe(first.href);
+                expect(next.review).toBeTruthy();
+                expect(next.practice).toBeTruthy();
+                expect(next.practice).not.toEqual(first.practice);
+                const review = reviewMinutes(next.minutes);
+                expect(review).toBe(minutes === 10 ? 1 : 2);
+                expect(next.minutes - review).toBeGreaterThan(0);
+                if (minutes === 50) expect(next.minutes - review).toBe(10);
+                if (practiceSafety(next.name)) expect(next.review).toContain("プールサイドで");
+                if (focus === "十二泳法") expect(next.review).toBe(first.name);
+              }
+              if (focus) {
+                const methods = core.map(item => item.practice ?? item.name);
+                expect(methods[1]).not.toEqual(methods[2]);
+                expect(methods.slice(0, 2)).not.toEqual(methods.slice(2));
+              }
+              expect(result.rounds.flat().filter(item => item.review)).toHaveLength(2);
+              expect(validPlan(JSON.parse(JSON.stringify(result)))).toEqual(result);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("3候補の種目も別案で発展の内容が変わる", () => {
+    for (const [course, focus] of [["初級", "クジラ"], ["中級", "潜水"], ["上級", "平泳ぎ"]] as const) {
+      const methods = new Set<string>();
+      for (let variant = 0; variant < 3; variant++) {
+        const result = buildPlan({ ...settings, course, focus }, snapshot, undefined, undefined, variant);
+        methods.add(result.rounds[1].find(item => item.focus)!.practice!);
+      }
+      expect(methods.size).toBe(2);
+    }
+  });
+
+  it("板キックの次は合図で強弱を変え、対応する動きだけを短く復習する", () => {
+    const input = { ...settings, course: "初級" as const, focus: "バタ足", date: "2026-03-24", month: "2026-03" };
+    const result = [0, 1, 2].map(variant => buildPlan(input, snapshot, undefined, undefined, variant))
+      .find(plan => plan.rounds[1].some(item => item.review === "板キック"))!;
+    const first = result.rounds[0].find(item => item.focus)!;
+    const next = result.rounds[1].find(item => item.focus)!;
+    expect(first.practice).toContain("板を持ち");
+    expect(next.practice).toContain("合図でキックを強くしたり弱くしたり");
+    expect(first.alternative).toContain("腰かけ");
+    expect(next.alternative).toBeUndefined();
   });
 
   it("練習が2記事だけなら、同じ記事を繰り返さず不足を伝える", () => {
@@ -417,6 +509,9 @@ describe("月間案と振り返り", () => {
     expect(different.rounds[0][focus].name).toMatch(/クロール|息継ぎ/);
     expect(different.focus).toBe(plan.focus);
     expect(different.rounds[0][focus].href).not.toBe(row[focus].href);
+    const following = different.rounds[1].find(item => item.focus)!;
+    expect(following.review).toBe(different.rounds[0][focus].name);
+    expect(JSON.stringify(different.rounds.slice(1))).not.toContain(different.rounds[0][focus].note);
     const crawl = buildPlan({ ...settings, focus: "クロール" }, snapshot);
     const generate = vi.fn(async () => ({ index: 0, minutes: 8, note: "短く区切る" }));
     const crawlSupport = crawl.rounds[0].findIndex(item => !item.focus && item.name !== "自由泳ぎ" && item.href);

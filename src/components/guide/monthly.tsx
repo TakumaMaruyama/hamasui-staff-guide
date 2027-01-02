@@ -2,7 +2,7 @@
 
 import { ManualLink as Link } from "@/src/components/manual-link";
 import { useEffect, useRef, useState } from "react";
-import { choices, courses, defaults, distance, practiceSafety, focusOptions, situationOptions, planLabel, roundDate, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
+import { choices, courses, defaults, distance, practiceSafety, reviewMinutes, focusOptions, situationOptions, planLabel, roundDate, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
 import { dateLabel, nextOpenDay, schedule, todayJst, classNames } from "@/src/lib/guide/dates";
 import { DateFields } from "./date-fields";
 import { ClassName } from "./class-name";
@@ -227,8 +227,7 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
           plan.people <= 4 ? "一人ずつ動きを見て、試した直後に声をかけます。" :
           "全員を見守れる範囲で、" + Math.ceil(plan.people / 2) + "人と" + Math.floor(plan.people / 2) + "人の2組に分け、待つ組の位置も確認します。"}</p>
       </>}
-      {!recordsEnabled && <p>種目名を選ぶと、公式記事が別タブで開きます。</p>}
-      {drafts.linksOnly && <p>標準の練習例です。指導のポイントと安全上の注意は各記事で確認してください。</p>}
+      <p>種目名から公式記事を開けます。{drafts.linksOnly && "現在は標準の練習例を表示しています。"}</p>
       {drafts.trendError && <p>前月の分析を利用できません。通常案を表示しています。</p>}
       {drafts.proposal && drafts.adjusted && <aside className="guide-notice">
         <h3>前月の振り返りから</h3>
@@ -259,23 +258,22 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
           <LessonTimeline minutes={row.map(item => item.minutes)} />
           <ol>{row.map((exercise, j) => {
             const safety = practiceSafety(exercise.name);
+            const alternative = exercise.alternative ?? (safety && safety.alternative + "に替えます。");
+            const review = exercise.review && reviewMinutes(exercise.minutes);
+            const voice = exercise.focus && !review && !alternative &&
+              !plan.rounds.slice(0, i).some(row => row.some(item => item.focus && item.href === exercise.href)) &&
+              exercise.guidance?.find(hint => hint.label === "声かけ" && hint.text.length <= 40);
             return <li key={j} className={exercise.focus ? "guide-focus" : undefined}>
               <b>{exercise.minutes}分</b>
               <div>{exercise.href ? <Link href={exercise.href} {...articleLink}>{exercise.name}</Link> : exercise.name}
                 {exercise.focus && <small> ・ 重点</small>}
-                {exercise.practice && <p>{exercise.practice}</p>}
-                {exercise.note && <p>{exercise.note}</p>}
-                {safety && <div className="practice-safety">
-                  <strong>実施前に確認</strong>
-                  <p>{safety.check}</p>
-                  <p>条件がそろわなければ、{safety.alternative}に替えます。</p>
-                  <Link href="/emergency">異常時は直ちに救助・緊急時対応</Link>
-                </div>}
-                {exercise.guidance?.length ? <details className="guide-history">
-                  <summary>指導のヒント</summary>
-                  {exercise.guidance.map(({ label, text }) => <p key={label}><strong>{label}</strong> {text}</p>)}
-                  <Link href={exercise.href} {...articleLink}>原文で安全上の注意を確認</Link>
-                </details> : null}
+                {review && <p><strong>復習 {review}分</strong> {exercise.review}</p>}
+                {(exercise.practice || exercise.note) && <p>
+                  {review && <strong>発展 {exercise.minutes - review}分 </strong>}
+                  {exercise.practice}{exercise.practice && exercise.note && " "}{exercise.note}
+                </p>}
+                {alternative && <p className="practice-alternative">難しいときは、{alternative}</p>}
+                {voice && <p>声かけ {voice.text}</p>}
                 {exercise.idea && <p><Link href={"/ideas?topic=" + exercise.idea}>スタッフの工夫を開く</Link></p>}
               </div>
               {recordsEnabled && current.signature && j >= 1 && j <= lastExercise && exercise.name !== "自由泳ぎ" && !exercise.name.startsWith("十二泳法") && !safety && <button type="button" disabled={busy} onClick={() => {
