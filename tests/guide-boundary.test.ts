@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/guide/route";
+import { registeredMethods } from "@/src/lib/guide/practice-methods";
+import { manualIndex } from "@/src/lib/notion/initial-manual";
 import { guideService } from "@/src/lib/guide/config";
 import { loadManualSnapshot } from "@/src/lib/manuals/server";
 import * as notion from "@/src/lib/notion";
@@ -159,7 +161,7 @@ describe("閲覧専用のメニュー例", () => {
     method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify(body),
   }));
 
-  async function fixture(source: "stale" | "fresh") {
+  async function fixture(source: "stale" | "fresh", indexOnly = false) {
     vi.stubEnv("GUIDE_ENABLED", "false");
     const children = (names: string[]) => names.map(title => ({
       id: title, type: "child_page", child_page: { title },
@@ -168,6 +170,16 @@ describe("閲覧専用のメニュー例", () => {
       root: [{ id: "db", type: "child_database", child_database: { title: "B業務DB" } }],
       中級: children(["クロール", "背面キック", "息継ぎのリズム", "潜水", "自由泳ぎ"]),
     };
+    const methods = registeredMethods("クロール")!;
+    entries["クロール"] = [
+      { id: "head", type: "heading_1", heading_1: { rich_text: [{ plain_text: "指導のポイント" }] } },
+      { id: "hint", type: "callout", callout: { icon: { emoji: "👀" }, rich_text: [{ plain_text: "古い本文のヒント" }] } },
+      { id: "examples", type: "toggle", has_children: true, toggle: { rich_text: [{ plain_text: "メニューで使える練習例（4通り）" }] } },
+    ];
+    entries.examples = methods.map(([cue, activity], i) => ({
+      id: "crawl-" + i, type: "numbered_list_item",
+      numbered_list_item: { rich_text: [{ plain_text: cue, annotations: { bold: true } }, { plain_text: "　" + activity }] },
+    }));
     const retrievePage = vi.fn(async (id: string) => ({
       id, properties: { title: { type: "title", title: [{ plain_text: id }] } },
       last_edited_time: "2026-01-01T00:00:00Z",
@@ -189,7 +201,7 @@ describe("閲覧専用のメニュー例", () => {
     const { snapshot } = await repo.getSnapshot();
     retrievePage.mockClear();
     vi.spyOn(notion, "getManualRepository").mockReturnValue(repo);
-    vi.mocked(loadManualSnapshot).mockResolvedValue({ ok: true, data: { snapshot, source } });
+    vi.mocked(loadManualSnapshot).mockResolvedValue({ ok: true, data: { snapshot: indexOnly ? manualIndex(snapshot) : snapshot, source } });
     return { retrievePage, repo };
   }
 
@@ -213,6 +225,36 @@ describe("閲覧専用のメニュー例", () => {
     const diving = await (await submit({ ...input, focus: "潜水" })).json();
     expect(diving.plan.rounds.every((row: { name: string; focus?: boolean }[]) =>
       row.some(item => item.name === "潜水" && item.focus))).toBe(true);
+  });
+
+  it.each([false, true])("起動時も照合済みの練習位置だけを返す（本文なしの索引 %s）", async indexOnly => {
+    const { retrievePage } = await fixture("stale", indexOnly);
+    const response = await submit({ ...input, focus: "クロール" });
+    expect(response.status).toBe(200);
+    const answer = await response.json();
+    expect(answer.linksOnly).toBe(true);
+    expect(JSON.stringify(answer)).not.toContain("古い本文のヒント");
+    const methods = registeredMethods("クロール")!;
+    const targets = answer.plan.rounds.map((row: { focus?: boolean; practice: string; practiceAnchor?: string }[]) => {
+      const item = row.find(entry => entry.focus)!;
+      expect(item.practiceAnchor).toBe("block-crawl-" + methods.findIndex(([, activity]) => activity === item.practice));
+      return item.practiceAnchor;
+    });
+    expect(new Set(targets).size).toBe(4);
+    expect(retrievePage.mock.calls.some(([id]) => id === "クロール")).toBe(true);
+  });
+
+  it.each(["fresh", "stale"] as const)("記事の更新を検知したら練習位置を返さない（%s）", async source => {
+    const { retrievePage } = await fixture(source);
+    const retrieve = retrievePage.getMockImplementation()!;
+    retrievePage.mockImplementation(async id => ({
+      ...await retrieve(id), ...(id === "クロール" && { last_edited_time: "2026-11-01" }),
+    }));
+    const response = await submit({ ...input, count: 1, focus: "クロール" });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.linksOnly).toBe(true);
+    expect(JSON.stringify(result)).not.toMatch(/古い本文のヒント|practiceAnchor/);
   });
 
   it("更新された本文を使わず、権限を失った記事や親を含む案は返さない", async () => {

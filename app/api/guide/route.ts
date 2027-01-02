@@ -60,7 +60,9 @@ async function preview(input: Record<string, unknown>) {
     plan = makePlan(true);
     await verify(plan);
   }
-  if (linksOnly) for (const exercise of plan.rounds.flat()) delete exercise.practiceAnchor;
+  // A body-free index can retain verified block IDs. Only a changed source
+  // invalidates these IDs, including when the fallback plan was rebuilt.
+  if (!unchanged) for (const exercise of plan.rounds.flat()) delete exercise.practiceAnchor;
   return { plan, linksOnly };
 }
 
