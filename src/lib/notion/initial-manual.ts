@@ -4,6 +4,7 @@ import type { ManualBlock, ManualRichText, ManualSnapshot } from "@/src/types/ma
 import { coachingReferenceName } from "../manuals/coaching-reference";
 import { coachingCourses, emergencyPage } from "../manuals/field-navigation";
 import { notionPageIdFromHref } from "../manuals/notion-page-links";
+import { practiceAnchors, practiceCoverage } from "../guide/practice-methods";
 import { pageFromBlocks } from "./transform";
 
 const path = ".next/server/manual-index.json";
@@ -56,6 +57,8 @@ export function writeInitialManual(snapshot: ManualSnapshot, token: string) {
       !courses.some(course => course.key === "beginner" && course.pages.some(page => page.plainText.trim()))) {
     throw new Error("Incomplete manual");
   }
+  const coverage = practiceCoverage(snapshot);
+  if (coverage.changed || coverage.missing) console.warn("Practice catalog mismatch", coverage);
   const pages = snapshot.pages.map(page => pageFromBlocks({
     id: page.id,
     title: text(page.title),
@@ -112,7 +115,8 @@ function indexBlocks(blocks: ManualBlock[]): ManualBlock[] {
 
 /** Keep navigation and headings available on cold starts after the body has expired. */
 export function indexPage(page: ManualSnapshot["pages"][number]) {
-  return { ...page, blocks: indexBlocks(page.blocks), plainText: "" };
+  const anchors = practiceAnchors(page);
+  return { ...page, ...(anchors && { practiceAnchors: anchors }), blocks: indexBlocks(page.blocks), plainText: "" };
 }
 
 export function manualIndex(snapshot: ManualSnapshot): ManualSnapshot {

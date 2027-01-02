@@ -164,6 +164,7 @@ export type ManualPage = {
   sourceParent?: string;
   breadcrumbs: ManualBreadcrumb[];
   plainText: string;
+  practiceAnchors?: (string | null)[];
   headings: ManualHeading[];
   blocks: ManualBlock[];
   lastEditedTime?: string;

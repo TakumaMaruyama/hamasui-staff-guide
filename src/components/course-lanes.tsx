@@ -1,4 +1,5 @@
 import { ManualLink as Link } from "@/src/components/manual-link";
+import { practiceCount } from "@/src/lib/guide/practice-methods";
 import type { CoachingCourse, CoachingCourseKey } from "@/src/lib/manuals/field-navigation";
 
 const courseLabels = {
@@ -25,7 +26,8 @@ export function CourseLanes({ courses, selected }: {
             <strong>{course.title}</strong>
             <small>{courseLabels[course.key].theme}</small>
           </span>
-          {course.pages.length > 0 && <small className="course-count">{course.pages.length}種目</small>}
+          {course.key !== "challenge" ? <small className="course-count">練習例{practiceCount(courses, course)}通り</small>
+            : course.pages.length > 0 && <small className="course-count">{course.pages.length}種目</small>}
           <span className="course-arrow" aria-hidden="true" />
         </Link>
       ))}

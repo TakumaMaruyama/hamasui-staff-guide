@@ -1,5 +1,6 @@
 import type { ManualSnapshot } from "@/src/types/manual";
 import { normalizeSearchText, searchManual } from "@/src/lib/search";
+import { practiceAnchors, registeredMethods } from "./practice-methods";
 import { undoWindow, type Post } from "./records";
 
 const aliases: [RegExp, ...string[]][] = [
@@ -61,11 +62,41 @@ export function emergencySearch(query: string, snapshot: ManualSnapshot) {
     !/呼吸|息|手|顔|頭|水|足|泳/.test(word));
 }
 
+function practiceTerm(value: string) {
+  return normalizeSearchText(value)
+    .replace(/[ァ-ヶ]/g, letter => String.fromCharCode(letter.charCodeAt(0) - 0x60))
+    .replace(/\s+/g, "").replace(/腰掛け/g, "腰かけ").replace(/片腕/g, "片手")
+    .replace(/踵/g, "かかと").replace(/びーと板/g, "板")
+    .replace(/玩具/g, "おもちゃ")
+    .replace(/息つぎ/g, "息継ぎ").replace(/け伸び|蹴伸び/g, "けのび")
+    .replace(/(練習例|練習|のやり方)$/, "");
+}
+
 export function officialSearch(snapshot: ManualSnapshot, query: string) {
   const entries = new Map<string, ReturnType<typeof searchManual>[number]>();
   const terms = searchTerms(query);
   const emergency = emergencySearch(query, snapshot);
   const urgent = emergencyWords.test(normalizeSearchText(query));
+  // Match registered names before general prose, even in a body-free index.
+  // If the article changed, keep the article link without guessing a target.
+  const term = practiceTerm(query);
+  if (!emergency && term.length >= 2) {
+    for (const page of snapshot.pages) {
+      const methods = registeredMethods(page.title);
+      if (!methods || safetyPage(page)) continue;
+      if (restrictedPractice.test(page.title) && !page.headings.some(heading => heading.text === "安全上の注意")) continue;
+      const exact = methods.findIndex(([name]) => practiceTerm(name) === term);
+      const index = exact >= 0 ? exact : methods.findIndex(([name]) => practiceTerm(name).includes(term));
+      if (index < 0) continue;
+      const name = methods[index][0];
+      const anchor = practiceAnchors(page)?.[index];
+      entries.set(page.id, {
+        page, score: exact >= 0 ? 2200 : 1700, matchedIn: "heading", excerpt: name,
+        excerptParts: [{ text: name, highlighted: true }],
+        ...(anchor && { targetAnchorId: anchor }),
+      });
+    }
+  }
   const promotion = /昇級|進級|級が上が|次の級|クラスが上が/.test(query);
   const situation = terms.length > 1 && !emergency;
   const priority = aliases.find(([pattern]) => pattern.test(terms[0]))?.[1];

@@ -1,3 +1,4 @@
+import { sharedPractices, articlePracticeCount } from "@/src/lib/guide/practice-methods";
 import { CourseLanes } from "@/src/components/course-lanes";
 import { guideAvailable } from "@/src/components/guide/availability";
 import { ManualLink as Link } from "@/src/components/manual-link";
@@ -96,6 +97,9 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
         {selectedCourse ? (
           <SelectedCourse
             course={selectedCourse}
+            shared={sharedPractices(courses, selectedCourse)}
+            separate={selectedCourse.key === "challenge" ? [] : snapshot.pages.filter(page =>
+              page.title === "自由泳ぎ" || (selectedCourse.key === "advanced" && page.title === "十二泳法"))}
             reference={references.find((asset) => asset.name === COURSE_REFERENCE_BY_KEY[selectedCourse.key])}
             rootSlug={snapshot.pages.find((page) => page.id === snapshot.rootPageId)?.slug}
           />
@@ -126,10 +130,14 @@ export default async function CoachingPage({ searchParams }: CoachingPageProps) 
 
 function SelectedCourse({
   course,
+  shared,
+  separate,
   reference,
   rootSlug,
 }: {
   course: CoachingCourse;
+  shared: CoachingCourse["pages"];
+  separate: CoachingCourse["pages"];
   reference?: CoachingReferenceAsset;
   rootSlug?: string;
 }) {
@@ -161,21 +169,18 @@ function SelectedCourse({
         </div>
 
         {course.pages.length > 0 ? (
-          <div className="coaching-skill-grid">
-            {course.pages.map((page) => (
-              <Link
-                href={`/manual/${encodeURIComponent(page.slug)}`}
-                key={page.id}
-              >
-                <strong>{page.title}</strong>
-                <span aria-hidden="true">→</span>
-              </Link>
-            ))}
-          </div>
+          <PracticeLinks pages={course.pages.filter(page => !separate.includes(page))} showCount={course.key !== "challenge"} />
         ) : (
           <p className="empty-state">該当するマニュアルはありません。</p>
         )}
-
+        {shared.length > 0 && <>
+          <h3>共通の練習</h3>
+          <PracticeLinks pages={shared} showCount />
+        </>}
+        {separate.length > 0 && <>
+          <h3>その他の練習</h3>
+          <PracticeLinks pages={separate} showCount={false} />
+        </>}
       </div>
     </section>
   );
@@ -221,4 +226,17 @@ function safeImageUrl(value?: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function PracticeLinks({ pages, showCount }: { pages: CoachingCourse["pages"]; showCount: boolean }) {
+  return <div className="coaching-skill-grid">
+    {pages.map(page => {
+      const count = showCount ? articlePracticeCount(page) : 0;
+      return <Link href={`/manual/${encodeURIComponent(page.slug)}`} key={page.id}>
+        <strong>{page.title}</strong>
+        {count > 0 && <small>練習例{count}通り</small>}
+        <span aria-hidden="true">→</span>
+      </Link>;
+    })}
+  </div>;
 }

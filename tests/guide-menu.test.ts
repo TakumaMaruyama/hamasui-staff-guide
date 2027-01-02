@@ -1,3 +1,7 @@
+import { practiceAnchors, practiceCoverage, practiceMethods, practiceCount, sharedPractices } from "@/src/lib/guide/practice-methods";
+import { coachingCourses } from "@/src/lib/manuals/field-navigation";
+import { officialSearch } from "@/src/lib/guide/search";
+import { richTextFromNotion } from "@/src/lib/notion/transform";
 import { describe, expect, it, vi } from "vitest";
 import { manualIndex } from "@/src/lib/notion/initial-manual";
 import type { ManualPage, ManualSnapshot } from "@/src/types/manual";
@@ -28,6 +32,77 @@ const snapshot: ManualSnapshot = {
 };
 const settings = { course: "中級" as const, ...defaults("中級"), group: "水曜", month: "2026-09", focus: "クロールの息継ぎ" };
 const plan = buildPlan(settings, snapshot);
+
+describe("公式記事の練習例", () => {
+  const published = {
+    ...snapshot, pages: snapshot.pages.map(item => {
+      const methods = practiceMethods.find(([title]) => title === item.title)?.[2];
+      if (!methods) return item;
+      const children = methods.map(([cue, text], index) => ({
+        id: item.title.length + "-" + index, type: "numbered_list_item" as const,
+        richText: richTextFromNotion([{ plain_text: cue, annotations: { bold: true } }, { plain_text: "　" + text }]),
+        children: [],
+      }));
+      return { ...item, blocks: [{
+        id: "practice", type: "toggle" as const, children,
+        richText: richTextFromNotion([{ plain_text: `メニューで使える練習例（${methods.length}通り）` }]),
+      }] };
+    }),
+  };
+
+  it("14記事の47件を照合し、共通練習を各コースに一度だけ含める", () => {
+    expect(practiceCoverage(published)).toEqual({ matched: 47, missing: 0, changed: 0 });
+    const { courses } = coachingCourses(published);
+    expect(courses.slice(0, 3).map(course => practiceCount(courses, course))).toEqual([18, 22, 19]);
+    expect(sharedPractices(courses, courses[1]).map(page => page.title)).toEqual(["バタ足"]);
+    expect(sharedPractices(courses, courses[2]).map(page => page.title)).toEqual(["クロール", "潜水"]);
+    const withoutSafety = { ...published, pages: published.pages.map(page =>
+      page.title === "潜水" ? { ...page, headings: [] } : page) };
+    const adjusted = coachingCourses(withoutSafety).courses;
+    expect(adjusted.slice(0, 3).map(course => practiceCount(adjusted, course))).toEqual([18, 19, 16]);
+  });
+
+  it("本文のない起動時にも全練習名と表記揺れから記事の項目に移動できる", () => {
+    for (const snap of [published, manualIndex(published)]) {
+      for (const [title, , methods] of practiceMethods) {
+        const page = snap.pages.find(page => page.title === title)!;
+        for (const [index, [cue]] of methods.entries()) {
+          const results = officialSearch(snap, cue);
+          const entry = results.find(item => item.page.id === page.id)!;
+          expect(entry.targetAnchorId).toBe(practiceAnchors(page)![index]);
+          expect(results.filter(item => item.page.id === page.id)).toHaveLength(1);
+        }
+      }
+      for (const [query, title] of [["腰掛けキック", "バタ足"], ["さいどきっく", "バタ足"],
+        ["片腕クロール", "クロール"], ["踵ジャンプ", "平泳ぎ"], ["ビート板キック", "バタ足"]]) {
+        expect(officialSearch(snap, query)[0]).toMatchObject({ page: { title }, targetAnchorId: expect.stringMatching(/^block-/) });
+      }
+      const toys = officialSearch(snap, "おもちゃ").slice(0, 2);
+      expect(toys.map(item => item.page.title).sort()).toEqual(["バタ足", "顔つけ"]);
+      expect(toys.every(item => item.targetAnchorId)).toBe(true);
+      const emergency = { ...snap, pages: [...snap.pages, page("緊急時対応")] };
+      expect(officialSearch(emergency, "片手クロールで119番")[0].page.title).toBe("緊急時対応");
+    }
+  });
+
+  it("記事の説明が変わった項目だけを記事リンクに戻し、他の練習と保存形式を維持する", () => {
+    const modified = structuredClone(published);
+    const item = modified.pages.find(page => page.title === "バタ足")!;
+    const entry = item.blocks[0].children[0];
+    if (entry.type !== "numbered_list_item") throw new Error();
+    entry.richText[1].text += "補足";
+    expect(practiceCoverage(modified)).toEqual({ matched: 46, missing: 0, changed: 1 });
+    expect(officialSearch(modified, "板キック")[0].targetAnchorId).toBeUndefined();
+    expect(officialSearch(modified, "腰かけキック")[0].targetAnchorId).toBeTruthy();
+    const input = { ...settings, course: "初級" as const, count: 1, focus: "バタ足" };
+    const rounds = Array.from({ length: 5 }, (_, variant) => {
+      const plan = validPlan(buildPlan(input, modified, undefined, undefined, variant));
+      return plan.rounds[0].find(item => item.focus)!;
+    });
+    expect(rounds.filter(item => !item.practiceAnchor)).toHaveLength(1);
+    expect(rounds.every(item => item.href === "/manual/" + encodeURIComponent("バタ足"))).toBe(true);
+  });
+});
 
 describe("月間案と振り返り", () => {
   it("3コースの初期値とすべての重点を、公式の見出しがなくても構成できる", () => {

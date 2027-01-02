@@ -380,7 +380,7 @@
 .course-name { display: grid; gap: 2px; }
 .course-name strong { font-size: 1.125rem; line-height: 1.4; }
 .course-lanes small { color: var(--muted); font-size: .875rem; font-weight: 500; }
-.course-count { grid-column: 3; }
+.course-count { grid-column: 3; white-space: nowrap; }
 .course-arrow {
   grid-column: 4;
   width: 9px;
@@ -592,6 +592,8 @@
 .coaching-course__poster img { max-height: 176px; }
 .coaching-step-heading { margin-top: 16px; }
 .coaching-skill-grid { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 8px; }
+.coaching-skill-grid small { margin-left: auto; white-space: nowrap; color: var(--muted); }
+.coaching-skills > h3 { margin-top: 24px; }
 .coaching-course__poster .manual-image > button { background: var(--blue-50); }
 .coaching-page .guide-links { margin-top: 24px; }
 .coaching-hints .section-heading h2 { font-size: 1.375rem; }
@@ -715,6 +717,10 @@ h1, h2, h3, h4 {
 .manual-page .manual-body .manual-toggle { margin-block: 12px; }
 .manual-page .manual-body .manual-toggle summary { font-size: 1rem; }
 .manual-page .manual-body [id^="block-"] { scroll-margin-top: 8px; }
+.manual-page .manual-body .manual-practice > ol { list-style-type: decimal; }
+.manual-page .manual-body .manual-practice li[id^="block-"] { scroll-margin-top: 8px; }
+.manual-practice li > .notion-color:first-child { display: block; }
+.manual-practice li > .notion-color:nth-child(2) { display: block; text-indent: -1em; }
 
 .search-page { max-width: 880px; }
 .search-page .search-results > ol, .manual-tree { background: transparent; border: 0; }

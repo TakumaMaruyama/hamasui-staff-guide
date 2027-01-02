@@ -265,7 +265,7 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
               exercise.guidance?.find(hint => hint.label === "声かけ" && hint.text.length <= 40);
             return <li key={j} className={exercise.focus ? "guide-focus" : undefined}>
               <b>{exercise.minutes}分</b>
-              <div>{exercise.href ? <Link href={exercise.href} {...articleLink}>{exercise.name}</Link> : exercise.name}
+              <div>{exercise.href ? <Link href={exercise.href + (exercise.practiceAnchor ? "#" + exercise.practiceAnchor : "")} {...articleLink}>{exercise.name}</Link> : exercise.name}
                 {exercise.focus && <small> ・ 重点</small>}
                 {review && <p><strong>復習 {review}分</strong> {exercise.review}</p>}
                 {(exercise.practice || exercise.note) && <p>

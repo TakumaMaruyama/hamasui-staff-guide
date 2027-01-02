@@ -20,7 +20,15 @@ function revealHashTarget(): void {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
     parent = parent.parentElement;
   }
-  window.requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+  window.requestAnimationFrame(() => {
+    const practice = target.matches(".manual-practice li");
+    target.scrollIntoView({ block: "start", behavior: practice ? "instant" : "auto" });
+    if (practice) {
+      target.animate([{ backgroundColor: "#fff0bc" }, { backgroundColor: "transparent" }], {
+        duration: 2200, easing: "ease-out",
+      });
+    }
+  });
 }
 
 export function ManualAnchorBehavior() {

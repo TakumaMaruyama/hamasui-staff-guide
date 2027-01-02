@@ -125,7 +125,8 @@ function SingleBlock({
     }
     case "toggle":
       return (
-        <details className="manual-toggle" id={anchor}>
+        <details className={richTextPlain(block.richText).startsWith("メニューで使える練習例")
+          ? "manual-toggle manual-practice" : "manual-toggle"} id={anchor}>
           <summary><ManualRichText value={block.richText} pageLinks={pageLinks} /></summary>
           <BlockChildren block={block} pageTitle={pageTitle} pageSlug={pageSlug} pageLinks={pageLinks} />
         </details>
