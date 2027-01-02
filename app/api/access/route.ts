@@ -1,5 +1,5 @@
 import { accessConfig } from "@/src/lib/access/config.mjs";
-import { InvalidAction, manage, register } from "@/src/lib/access/accounts";
+import { InvalidAction, StaffChanged, manage, register } from "@/src/lib/access/accounts";
 import { adminSession, login, sessionCookie, staffSession } from "@/src/lib/access/session";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +65,9 @@ export async function POST(request: Request) {
     if (input.action === "logout") return respond({ ok: true }, 200, sessionCookie("admin", ""));
     return respond({ ok: true, ...result });
   } catch (error) {
+    if (error instanceof StaffChanged) {
+      return respond({ error: "スタッフの情報が変わりました。画面を開き直して対象者を確認してください。" }, 409);
+    }
     if (error instanceof InvalidAction || error instanceof SyntaxError || error instanceof TypeError) {
       return respond({ error: "入力内容や登録状況を確認してください。リンクは発行から7日間、1回だけ使えます。" }, 400);
     }

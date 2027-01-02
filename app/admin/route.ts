@@ -42,6 +42,12 @@ function staffRow(staff: Staff, devices: Device[], invites: Invite[]) {
       </div>`).join("") || "<p>登録済みの端末はありません。</p>"}
       ${action("stop", "全端末を停止", staff.name + "さんの全端末と未使用のリンクを無効にします。再開後は新しいリンクが必要です。")}
     ` : action("resume", "利用を再開", staff.name + "さんの利用を再開します。新しいリンクを発行してください。")}
+    <div class="delete-staff">
+      <form method="post" data-action="delete" data-confirm="${name}さんをスタッフ一覧から削除します。すべての端末と登録リンクが使えなくなります。この操作は取り消せません。">
+        <input type="hidden" name="name" value="${name}">
+        <button class="delete">スタッフを削除</button>
+      </form>
+    </div>
   </details>`;
 }
 
@@ -125,10 +131,11 @@ export async function GET(request: Request) {
         const { action, id, confirm: message } = form.dataset;
         const staff = form.closest("details")?.dataset.staff;
         const name = form.elements.name?.value.trim();
-        if (!window.confirm(message + (name ? "\\n" + name : ""))) return;
-        const result = await send({ action, id, staff, name });
+        const deleting = action === "delete";
+        if (!window.confirm(message + (!deleting && name ? "\\n" + name : ""))) return;
+        const result = await send(deleting ? { action, staff, name, confirm: true } : { action, id, staff, name });
         if (!result?.ok) return;
-        history.replaceState({ staff }, "", "/admin");
+        history.replaceState(deleting ? null : { staff }, "", "/admin");
         if (!result.token) {
           location.reload();
           return;

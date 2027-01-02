@@ -182,6 +182,72 @@ describe("スタッフの端末登録と管理", () => {
     expect(html).not.toContain(next.token);
   });
 
+  it.each([true, false])("スタッフの削除で対象の端末と招待を除去する（利用中 %s）", async active => {
+    const { staff, session, issue } = await account();
+    const device = cookie(await post("register", { token: await issue() }));
+    const invite = await issue();
+    await post("add", { name: "別のスタッフ" }, session);
+    const other = (await db.query<{ id: string }>("SELECT id FROM guide_staff WHERE id <> $1", [staff])).rows[0].id;
+    const otherInvite = (await (await post("issue", { staff: other }, session)).json()).token;
+    const otherDevice = cookie(await post("register", { token: otherInvite }));
+    if (!active) await post("stop", { staff }, session);
+    const adminRequest = new Request(origin + "/admin", { headers: { cookie: session } });
+    const html = await (await admin(adminRequest)).text();
+    expect(html).toContain("スタッフを削除");
+    expect(html).toContain("テストスタッフさんをスタッフ一覧から削除します。");
+    expect(html).toContain("すべての端末と登録リンクが使えなくなります。");
+    expect(html).toContain("この操作は取り消せません。");
+
+    const input = { staff, name: "テストスタッフ", confirm: true };
+    expect((await post("delete", input, session)).status).toBe(200);
+    expect((await post("delete", input, session)).status).toBe(409);
+    expect(await staffSession(new Headers({ cookie: device }))).toBeNull();
+    expect((await post("register", { token: invite })).status).toBe(400);
+    expect(await staffSession(new Headers({ cookie: otherDevice }))).not.toBeNull();
+    expect(await adminSession(adminRequest.headers)).toBe(true);
+    expect((await db.query("SELECT id FROM guide_staff")).rows).toEqual([{ id: other }]);
+    expect((await db.query("SELECT staff_id FROM guide_invites")).rows).toEqual([{ staff_id: other }]);
+    expect((await db.query("SELECT id FROM guide_devices")).rows).toHaveLength(1);
+    expect((await (await admin(adminRequest)).text())).not.toContain("テストスタッフ");
+  });
+
+  it("削除の権限、送信元、確定の有無、対象IDと表示名を確認する", async () => {
+    const { staff, session, issue } = await account();
+    const device = cookie(await post("register", { token: await issue() }));
+    const input = { staff, name: "テストスタッフ", confirm: true };
+    for (const unauthenticated of ["", device]) {
+      expect((await post("delete", input, unauthenticated)).status).toBe(403);
+    }
+    expect((await post("delete", input, session, "https://other.example")).status).toBe(403);
+    for (const invalid of [{ confirm: false }, { confirm: "true" }, { staff: "invalid" }, { name: "" },
+      { name: " テストスタッフ" }, { extra: true }]) {
+      expect((await post("delete", { ...input, ...invalid }, session)).status).toBe(400);
+    }
+    await post("rename", { staff, name: "変更後" }, session);
+    expect((await post("delete", input, session)).status).toBe(409);
+    expect(await staffSession(new Headers({ cookie: device }))).not.toBeNull();
+    expect((await db.query("SELECT display_name FROM guide_staff")).rows).toEqual([{ display_name: "変更後" }]);
+  });
+
+  it("途中で削除に失敗すると端末・招待・スタッフを全て戻す", async () => {
+    const { staff, session, issue } = await account();
+    const device = cookie(await post("register", { token: await issue() }));
+    const pending = await issue();
+    const run = db.query.bind(db);
+    const failing = vi.spyOn(db, "query").mockImplementation(async (sql, params, options) => {
+      if (sql.startsWith("DELETE FROM guide_staff")) throw new Error("failed");
+      return run(sql, params, options);
+    });
+    try {
+      expect((await post("delete", { staff, name: "テストスタッフ", confirm: true }, session)).status).toBe(503);
+    } finally {
+      failing.mockRestore();
+    }
+    expect(await staffSession(new Headers({ cookie: device }))).not.toBeNull();
+    expect((await post("register", { token: pending })).status).toBe(200);
+    expect((await db.query("SELECT id FROM guide_staff")).rows).toEqual([{ id: staff }]);
+  });
+
   it("DB障害と本番設定不足では拒否する", async () => {
     const { issue } = await account();
     const device = cookie(await post("register", { token: await issue() }));

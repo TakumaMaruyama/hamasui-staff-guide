@@ -4,6 +4,7 @@ import { database } from "./database";
 import { adminHash, cookie, digest, newToken, tokenPattern } from "./session";
 
 export class InvalidAction extends Error {}
+export class StaffChanged extends Error {}
 
 async function transaction<T>(run: (client: PoolClient) => Promise<T>) {
   const client = await database().connect();
@@ -97,6 +98,21 @@ export async function manage(headers: Headers, input: Record<string, unknown>) {
     const staff = id(input.staff);
     const account = await db.query<{ active: boolean; display_name: string }>(
       "SELECT active, display_name FROM guide_staff WHERE id = $1 FOR UPDATE", [staff]);
+    if (input.action === "delete") {
+      if (input.confirm !== true || typeof input.name !== "string" || name(input.name) !== input.name
+        || Object.keys(input).some(key => !["action", "staff", "name", "confirm"].includes(key))) {
+        throw new InvalidAction();
+      }
+      if (!account.rowCount || account.rows[0].display_name !== input.name) throw new StaffChanged();
+      // Keep the existing account lock through all three deletions. Devices
+      // refer to invitations, so remove them before their parent rows.
+      await db.query(`
+        DELETE FROM guide_devices WHERE invite_id IN (SELECT id FROM guide_invites WHERE staff_id = $1)`, [staff]);
+      await db.query("DELETE FROM guide_invites WHERE staff_id = $1", [staff]);
+      const removed = await db.query("DELETE FROM guide_staff WHERE id = $1", [staff]);
+      if (removed.rowCount !== 1) throw new StaffChanged();
+      return {};
+    }
     if (!account.rowCount) throw new InvalidAction();
     if (input.action === "rename") {
       await db.query("UPDATE guide_staff SET display_name = $2 WHERE id = $1", [staff, name(input.name)]);

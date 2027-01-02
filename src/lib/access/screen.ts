@@ -28,6 +28,8 @@ button{border:1px solid #006b78;background:#006b78;color:white;font-weight:bold;
 button:disabled{opacity:.65;cursor:wait}
 button.secondary{background:white;color:#006b78}
 button.stop{background:white;color:#a23319;border-color:#a23319}
+.delete-staff{border-top:1px solid #d5e4e8;margin-top:20px;padding-top:12px}
+button.delete{background:#a23319;border-color:#a23319;color:white}
 :focus-visible{outline:3px solid #f2a900;outline-offset:3px}
 small,.muted{color:#486273;font-size:.92em}
 .row{border-top:1px solid #d5e4e8;padding:10px 0;overflow-wrap:anywhere}
