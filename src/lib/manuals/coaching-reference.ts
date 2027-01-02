@@ -1,3 +1,4 @@
+import { mediaHref } from "./media";
 import { richTextToPlainText } from "../notion/transform";
 import type { ManualBlock, ManualMediaBlock, ManualPage, ManualSnapshot } from "@/src/types/manual";
 
@@ -56,7 +57,7 @@ export function coachingReferenceAssets(snapshot: ManualSnapshot): CoachingRefer
       : undefined) ?? images.find(({ block }) => filenames(block).includes(reference.name));
     return {
       ...reference,
-      ...(found?.block.media.url ? { src: found.block.media.url } : {}),
+      ...(found?.block.media.url ? { src: mediaHref(found.block, found.page.slug) } : {}),
       ...(found ? { caption: richTextToPlainText(found.block.media.caption).trim() || undefined } : {}),
       ...(found ? { page: { slug: found.page.slug, title: found.page.title } } : {}),
     };

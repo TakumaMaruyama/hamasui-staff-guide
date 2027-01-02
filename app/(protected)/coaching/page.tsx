@@ -214,6 +214,7 @@ function CoachingReferenceImage({
 
 function safeImageUrl(value?: string): string | undefined {
   if (!value) return undefined;
+  if (value.startsWith("/api/media/")) return value;
   try {
     const url = new URL(value);
     return url.protocol === "http:" || url.protocol === "https:" ? value : undefined;

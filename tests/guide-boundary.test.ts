@@ -9,6 +9,8 @@ import { GuideService } from "@/src/lib/guide/service";
 import { Unavailable, type Entry } from "@/src/lib/guide/records";
 import { NotionGuideStore, type GuideStore } from "@/src/lib/guide/notion";
 
+vi.mock("@/src/lib/access/session", () => ({ staffDenied: async () => null }));
+
 vi.mock("@/src/lib/manuals/server", () => ({ loadManualSnapshot: vi.fn() }));
 
 const url = "https://staff.example/api/guide";

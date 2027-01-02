@@ -103,7 +103,7 @@ describe("manual block renderer", () => {
       id: "pool-layout",
       children: [],
       type: "image",
-      media: { url: "https://example.com/pool.jpg", caption: [] },
+      media: { external: true, url: "https://example.com/pool.jpg", caption: [] },
     };
 
     const html = renderToStaticMarkup(<ManualBlocks blocks={[image]} pageTitle="プール配置" />);

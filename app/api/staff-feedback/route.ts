@@ -1,3 +1,4 @@
+import { staffDenied } from "@/src/lib/access/session";
 import { sameOrigin } from "@/src/lib/security/origin";
 import { BadInput } from "@/src/lib/guide/records";
 import { NotAttempted } from "@/src/lib/guide/service";
@@ -35,6 +36,8 @@ async function readInput(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const denied = await staffDenied(request);
+  if (denied) return denied;
   if (!sameOrigin(request) || request.headers.get("content-type")?.split(";")[0] !== "application/json") {
     return respond({ error: "送信元を確認できません。" }, 403);
   }

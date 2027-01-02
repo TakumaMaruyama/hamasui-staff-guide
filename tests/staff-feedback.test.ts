@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/staff-feedback/route";
 
+vi.mock("@/src/lib/access/session", () => ({ staffDenied: async () => null }));
+
 const origin = "https://staff.example";
 const shared = "44539952-7efd-8144-976e-000be1a45246";
 const inbox = "44539952-7efd-81df-86fb-000b4352ff80";

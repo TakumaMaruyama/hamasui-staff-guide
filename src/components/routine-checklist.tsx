@@ -1,25 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
   clearRoutineChecklist,
   emptyRoutineChecklistState,
   localDateKey,
   readRoutineChecklist,
   ROUTINE_CHECKLIST_STORAGE_KEY,
-  routineChecklistItems,
   toggleRoutineChecklistItem,
   writeRoutineChecklist,
   type RoutineChecklistState,
 } from "@/src/lib/routine-checklist";
-import type { ManualBlock } from "@/src/types/manual";
+import type { RoutineChecklistItem } from "@/src/lib/routine-checklist";
 import { blockAnchorId } from "@/src/lib/manuals/presentation";
-
-type RoutineChecklistProps = {
-  pageId: string;
-  pageTitle: string;
-  blocks: ManualBlock[];
-};
 
 function browserStorage(): Storage | undefined {
   try {
@@ -68,11 +61,7 @@ function useRoutineChecklist() {
   return useSyncExternalStore(subscribeChecklist, currentChecklist, () => serverChecklist);
 }
 
-export function RoutineChecklist({ pageId, pageTitle, blocks }: RoutineChecklistProps) {
-  const items = useMemo(
-    () => routineChecklistItems(pageId, pageTitle, blocks),
-    [blocks, pageId, pageTitle],
-  );
+export function RoutineChecklist({ items }: { items: RoutineChecklistItem[] }) {
   const state = useRoutineChecklist();
 
   useEffect(() => {

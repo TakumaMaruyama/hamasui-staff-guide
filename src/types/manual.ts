@@ -25,6 +25,7 @@ export type ManualBreadcrumb = {
 };
 
 export type ManualMedia = {
+  external?: boolean;
   url?: string;
   name?: string;
   caption: ManualRichText[];

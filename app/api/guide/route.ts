@@ -1,3 +1,4 @@
+import { staffDenied } from "@/src/lib/access/session";
 import { checkActualDate, schedule } from "@/src/lib/guide/dates";
 import { sameOrigin } from "@/src/lib/security/origin";
 import { loadManualSnapshot } from "@/src/lib/manuals/server";
@@ -179,6 +180,8 @@ async function handle(input: Record<string, unknown>) {
 }
 
 export async function POST(request: Request) {
+  const denied = await staffDenied(request);
+  if (denied) return denied;
   if (!sameOrigin(request) || request.headers.get("content-type")?.split(";")[0] !== "application/json") {
     return Response.json({ error: "送信元を確認できません。" }, { status: 403 });
   }

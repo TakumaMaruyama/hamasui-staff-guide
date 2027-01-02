@@ -28,7 +28,7 @@ describe("Notion coaching reference images", () => {
           type: "image" as const,
           media: {
             name: reference.name,
-            url: `https://notion-cdn.example.test/current/${reference.name}?version=2`,
+            external: true, url: `https://notion-cdn.example.test/current/${reference.name}?version=2`,
             caption: [{ text: `説明 ${reference.name}`, style }],
           },
           children: [],
@@ -49,7 +49,7 @@ describe("Notion coaching reference images", () => {
       rootPageId: "root", syncedAt: "test", pages: [{
         id: "root", title: "指導内容", slug: "guide", breadcrumbs: [], plainText: "", headings: [],
         blocks: ["hs-v4-map.svg", "hs-v4-mapcopy.svg"].map(name => ({
-          id: name, type: "image", media: { url: "https://example.test/" + name, caption: [] }, children: [],
+          id: name, type: "image", media: { external: true, url: "https://example.test/" + name, caption: [] }, children: [],
         })),
       }],
     };

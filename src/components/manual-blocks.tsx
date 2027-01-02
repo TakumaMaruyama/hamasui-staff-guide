@@ -1,3 +1,4 @@
+import { mediaHref } from "@/src/lib/manuals/media";
 import { ManualLink as Link } from "@/src/components/manual-link";
 import { Fragment, type ReactNode } from "react";
 import { blockAnchorId } from "@/src/lib/manuals/presentation";
@@ -158,7 +159,7 @@ function SingleBlock({
     case "divider":
       return <hr id={anchor} />;
     case "image": {
-      const src = safeMediaUrl(block.media.url);
+      const src = mediaHref(block, pageSlug);
       const caption = richTextPlain(block.media.caption);
       return src ? (
           <ImageLightbox
@@ -178,10 +179,10 @@ function SingleBlock({
       );
     }
     case "video": {
-      const src = safeMediaUrl(block.media.url);
+      const src = mediaHref(block, pageSlug);
       const caption = richTextPlain(block.media.caption);
       const isDirectVideo = src
-        ? /\.(mp4|webm|ogg)(?:$|[?#])/i.test(`${src} ${block.media.name ?? ""}`)
+        ? /\.(mp4|webm|ogg)(?:$|[?#])/i.test(`${block.media.url} ${block.media.name ?? ""}`)
         : false;
       return src ? (
         <figure className="manual-media" id={anchor}>
@@ -208,7 +209,7 @@ function SingleBlock({
     }
     case "file":
     case "pdf": {
-      const href = safeMediaUrl(block.media.url);
+      const href = mediaHref(block, pageSlug);
       const caption = richTextPlain(block.media.caption);
       return href ? (
         <a id={anchor} className="manual-file" href={href} target="_blank" rel="noopener noreferrer">

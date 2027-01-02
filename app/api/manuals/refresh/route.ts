@@ -1,3 +1,4 @@
+import { staffDenied } from "@/src/lib/access/session";
 import { NextResponse } from "next/server";
 import { logManualLoadError } from "@/src/lib/manuals/server";
 import { getManualRepository } from "@/src/lib/notion";
@@ -6,6 +7,8 @@ import { sameOrigin } from "@/src/lib/security/origin";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const denied = await staffDenied(request);
+  if (denied) return denied;
   if (!sameOrigin(request)) {
     return NextResponse.json({ error: "不正なリクエストです。" }, { status: 403 });
   }

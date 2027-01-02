@@ -53,7 +53,7 @@ const snapshot: ManualSnapshot = {
         type: "image" as const,
         media: {
           name,
-          url: `https://assets.example.test/${name}`,
+          external: true, url: `https://assets.example.test/${name}`,
           caption: [{ text: caption, style: { bold: false, italic: false, underline: false, strikethrough: false, code: false, color: "default" } }],
         },
         children: [],

@@ -62,6 +62,7 @@ function mediaFromNotion(value: unknown): ManualMedia {
   const file = record(source.file);
   const external = record(source.external);
   return {
+    ...(text(external.url) && !text(file.url) ? { external: true } : {}),
     ...(text(file.url) || text(external.url) ? { url: text(file.url) || text(external.url) } : {}),
     ...(text(source.name) ? { name: text(source.name) } : {}),
     caption: richTextFromNotion(source.caption),

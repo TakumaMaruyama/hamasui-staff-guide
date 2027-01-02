@@ -2,7 +2,7 @@ import { guideAvailable } from "@/src/components/guide/availability";
 import { ManualLink as Link } from "@/src/components/manual-link";
 import { Composer } from "@/src/components/guide/composer";
 import { blockAnchorId, formatDate } from "@/src/lib/manuals/presentation";
-import { isRoutineChecklistPage } from "@/src/lib/routine-checklist";
+import { isRoutineChecklistPage, routineChecklistItems } from "@/src/lib/routine-checklist";
 import type { ManualPage } from "@/src/types/manual";
 import {
   ManualFavoriteButton,
@@ -83,7 +83,7 @@ export function ManualArticle({ page, pageLinks, previous, next, quickLinks, ton
       <div className="manual-layout">
         <article className="manual-body">
           {isRoutineChecklistPage(page.title) ? (
-            <RoutineChecklist pageId={page.id} pageTitle={page.title} blocks={page.blocks} />
+            <RoutineChecklist items={routineChecklistItems(page.id, page.title, page.blocks)} />
           ) : null}
           <ManualBlocks blocks={page.blocks} pageTitle={page.title} pageSlug={page.slug} pageLinks={pageLinks} />
         </article>
