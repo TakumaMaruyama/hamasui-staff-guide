@@ -76,11 +76,11 @@ git ls-files | rg '(^|/)\.env'
 1. ReplitでGitHubリポジトリをImportします。
 2. ReplitのSecretsに、`.env.example`の必要な変数を登録します。`NOTION_TOKEN`は必ずSecretとして扱い、ソースコードや通常の環境変数ファイルへ貼り付けないでください。
 3. Node.js環境で依存関係をインストールします。閲覧専用のAutoscaleはBuild commandを`npm run build:autoscale`、Run commandを`npm run start`にします。
-4. DeploymentのVisibilityは**Password protected**を維持します。個別の端末認証と管理画面の運用は[端末登録と公開手順](./ACCESS.md)を参照してください。
+4. 初回はDeploymentのVisibilityを**Password protected**にします。端末認証を確認し、管理者の承認後に同じURLのまま**Public**に切り替えます。個別の端末認証と管理画面の運用は[端末登録と公開手順](./ACCESS.md)を参照してください。
 5. Autoscaleでは公式マニュアルの閲覧・検索とメニュー例作成を利用できます。本番の専用接続を設定するとスタッフ全員への振り返り共有と管理者宛ての要望送信も使えます。未設定時は準備中と表示します。メニュー保存・投稿・AIを利用する場合は単一のReserved VMで`npm run build`を使います。各構成の接続と停止手順は[スタッフ機能の設定](GUIDE_SETUP.md)を参照してください。
 6. サーバーはReplitの`PORT`を使い、`0.0.0.0`で待ち受けます。`package.json`の`dev`と`start`はこの設定に対応しています。固定ポートや`localhost` bindに変更しないでください。
 
-デプロイ後、未認証のアクセスがパスワード入力へ誘導されること、共通パスワード入力後に未登録の端末では登録案内だけが表示されること、登録した端末でアプリが表示されること、検索、Notion本文・画像表示を確認します。ReplShieldの307とアプリ自身の応答を混同しないでください。ReplitのBuild成功だけでは、実際に公開されたURLの表示まで確認できたことにはなりません。
+初回公開時はReplShieldの共通パスワードを通過してから端末認証を検証します。Public切替後は、未登録の端末で登録案内だけが表示されること、登録した端末で検索、Notion本文・画像表示ができることを確認します。ReplShieldの307とアプリ自身の応答を混同しないでください。ReplitのBuild成功だけでは、実際に公開されたURLの表示まで確認できたことにはなりません。
 
 ## 更新の反映とキャッシュ
 
@@ -105,7 +105,7 @@ Autoscaleでは公開ビルド時の索引をサーバー内に用意し、再�
 
 - **Notion token**：Notion integrationで新しいトークンを発行し、Replit Secretsの`NOTION_TOKEN`を更新してから旧トークンを失効させます。ローカルの`.env.local`も更新します。
 
-値の変更後は再デプロイまたはプロセス再起動を行い、ReplShield通過後の表示とNotion取得を手動確認します。
+値の変更後は再デプロイまたはプロセス再起動を行い、端末登録後の表示とNotion取得を手動確認します。
 
 ## 対応範囲外
 
@@ -113,9 +113,10 @@ Webhook、Notion以外からの編集、スタッフ個別アカウント、既�
 
 ## デプロイ後の手動確認項目
 
-- DeploymentのVisibilityがPassword protectedである
-- Replit未認証・未許可の利用者がReplShieldへ誘導され、アプリへ直接到達できない
-- スタッフが共通パスワードで入った後、追加ログインなしでマニュアルとスタッフ機能を使える
+- 初回はPassword protectedで検証し、管理者の承認後に同じURLをPublicへ変更する
+- 未登録の端末は登録案内のみを表示し、検索・画像・APIへのアクセスを拒否する
+- 登録済みの端末は追加ログインなしでマニュアルとスタッフ機能を使える
+- 旧版へ戻す際は先にPassword protectedへ戻す
 - スマートフォン幅でホーム、検索、安全、全マニュアルへ移動できる
 - タイトル・見出し・本文・パンくずを日本語で検索できる
 - Notionの子ページ、見出し、箇条書き、画像、リンクが表示される
