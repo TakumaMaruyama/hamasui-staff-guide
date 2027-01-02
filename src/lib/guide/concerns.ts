@@ -2,7 +2,7 @@ import type { ManualSnapshot } from "@/src/types/manual";
 import { notionPageIdFromHref } from "@/src/lib/manuals/notion-page-links";
 import { blockAnchorId, plainTextForBlock } from "@/src/lib/manuals/presentation";
 import { normalizeSearchText } from "@/src/lib/search";
-import { emergencyWords, restrictedPractice } from "./search";
+import { emergencyWords, restrictedPractice } from "./safety-terms";
 
 export const fields = ["子どもの泳ぎ", "教え方", "クラス運営", "保護者対応"] as const;
 export type Field = typeof fields[number];

@@ -9,5 +9,5 @@
     "rootDir": "..",
     "outDir": "../.next/manual-build"
   },
-  "include": ["../src/lib/notion/repository.ts"]
+  "include": ["../src/lib/notion/repository.ts", "../src/lib/manuals/media.ts"]
 }

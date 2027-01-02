@@ -23,6 +23,9 @@
 
 | 変数 | 用途 |
 | --- | --- |
+| `DATABASE_URL` | Replit PostgreSQLの接続先。公開環境では本番専用の接続先を使用 |
+| `GUIDE_ADMIN_PASSWORD` | 管理用パスワード。16文字以上、UTF-8で512バイト以下、前後の空白なし。公開先にだけ設定 |
+| `GUIDE_ORIGIN` | 登録リンクと送信元検証に使う固定URL。既定は `https://hamasui-staff-guide.replit.app` |
 | `NOTION_TOKEN` | Notion integrationのアクセストークン（サーバー専用） |
 | `NOTION_ROOT_PAGE_ID` | 取得を開始するNotionルートページID |
 | `NEXT_PUBLIC_SITE_NAME` | 画面に表示するサイト名（既定は「はまスイ指導マニュアル」） |
@@ -47,7 +50,7 @@ npm install
 npm run dev
 ```
 
-ブラウザで`http://localhost:3000`を開きます。ローカル環境にはアプリ独自のログイン画面はありません。提出前・デプロイ前には次も実行してください。
+ブラウザで`http://localhost:3000`を開きます。ローカルでは別の空のPostgreSQLとテスト専用の管理用パスワードを設定し、`GUIDE_ORIGIN=http://localhost:3000` を指定してください。管理画面は `/admin` です。提出前・デプロイ前には次も実行してください。
 
 ```bash
 npm run lint
@@ -73,11 +76,11 @@ git ls-files | rg '(^|/)\.env'
 1. ReplitでGitHubリポジトリをImportします。
 2. ReplitのSecretsに、`.env.example`の必要な変数を登録します。`NOTION_TOKEN`は必ずSecretとして扱い、ソースコードや通常の環境変数ファイルへ貼り付けないでください。
 3. Node.js環境で依存関係をインストールします。閲覧専用のAutoscaleはBuild commandを`npm run build:autoscale`、Run commandを`npm run start`にします。
-4. DeploymentのVisibilityを**Password protected**にし、スタッフ共通のパスワードを設定します。アプリ独自のログイン機能はなく、公開環境のアクセス制御はReplitのReplShieldへ委ねます。Publicへ変更するとアプリ側では閲覧を拒否できません。
+4. DeploymentのVisibilityは**Password protected**を維持します。個別の端末認証と管理画面の運用は[端末登録と公開手順](./ACCESS.md)を参照してください。
 5. Autoscaleでは公式マニュアルの閲覧・検索とメニュー例作成を利用できます。本番の専用接続を設定するとスタッフ全員への振り返り共有と管理者宛ての要望送信も使えます。未設定時は準備中と表示します。メニュー保存・投稿・AIを利用する場合は単一のReserved VMで`npm run build`を使います。各構成の接続と停止手順は[スタッフ機能の設定](GUIDE_SETUP.md)を参照してください。
 6. サーバーはReplitの`PORT`を使い、`0.0.0.0`で待ち受けます。`package.json`の`dev`と`start`はこの設定に対応しています。固定ポートや`localhost` bindに変更しないでください。
 
-デプロイ後、未認証のアクセスがパスワード入力へ誘導されること、パスワード入力後にアプリが表示されること、検索、Notion本文・画像表示を確認します。ReplShieldの307とアプリ自身の応答を混同しないでください。ReplitのBuild成功だけでは、実際に公開されたURLの表示まで確認できたことにはなりません。
+デプロイ後、未認証のアクセスがパスワード入力へ誘導されること、共通パスワード入力後に未登録の端末では登録案内だけが表示されること、登録した端末でアプリが表示されること、検索、Notion本文・画像表示を確認します。ReplShieldの307とアプリ自身の応答を混同しないでください。ReplitのBuild成功だけでは、実際に公開されたURLの表示まで確認できたことにはなりません。
 
 ## 更新の反映とキャッシュ
 

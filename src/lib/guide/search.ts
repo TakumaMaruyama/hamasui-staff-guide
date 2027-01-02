@@ -45,8 +45,8 @@ export function consultation(value: string) {
   return /[?？]|どう|教えて|困って|できない|苦手|怖い|伝えたい|したい|なぜ|どんな|どうすれば/.test(value);
 }
 
-export const emergencyWords = /安全|緊急|事故|心肺|救命|溺水|溺れ|おぼれ|(?<!向|つ)けが|怪我|負傷|熱中症|急変|避難|災害|地震|火災|救急|救助|心停止|呼吸停止|呼吸がない|呼吸していない|意識がない|意識を失|反応がない|息がない|息をしていない|(?:息|呼吸)(?:が|を)?(?:できない|出来ない|できなく|出来なく|苦しい)|呼吸困難|出血|不審者|119|110|通報|CPR|AED/i;
-export const restrictedPractice = /潜水|潜る|潜り|もぐる|もぐり|クジラ|くじら|鯨|ヘルパー(?:無し|なし|を外|を取)|息を止め|息止め|飛び込|飛込|長く息を|過呼吸/;
+import { emergencyWords, restrictedPractice } from "./safety-terms";
+export { emergencyWords, restrictedPractice } from "./safety-terms";
 
 export function safetyPage(page: ManualSnapshot["pages"][number]) {
   return emergencyWords.test(page.title) || page.breadcrumbs.some(crumb => emergencyWords.test(crumb.title));

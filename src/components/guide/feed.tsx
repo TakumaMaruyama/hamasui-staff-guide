@@ -2,8 +2,9 @@
 
 import { ManualLink as Link } from "@/src/components/manual-link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { normalizeSearchText } from "@/src/lib/search";
 import { history, monthOf, type Post } from "@/src/lib/guide/records";
-import { emergencyWords, restrictedPractice, staffSearch } from "@/src/lib/guide/search";
+import { emergencyWords, restrictedPractice } from "@/src/lib/guide/safety-terms";
 import { browserKey, errorText, send } from "./client";
 import { Composer } from "./composer";
 import { SearchResultLink } from "../search-result-link";
@@ -77,8 +78,8 @@ function category(item: Post) {
   return item.target === "reflection" ? "振り返り" : "アイデア・要望";
 }
 
-export function Feed({ topic, query, ideas = false, all = false }: {
-  topic?: string; query?: string; ideas?: boolean; all?: boolean;
+export function Feed({ topic, query, terms = [], ideas = false, all = false }: {
+  topic?: string; query?: string; terms?: string[]; ideas?: boolean; all?: boolean;
 }) {
   const [limit, setLimit] = useState(3);
   const [selected, setSelected] = useState<typeof categories[number]>("すべて");
@@ -109,7 +110,7 @@ export function Feed({ topic, query, ideas = false, all = false }: {
   }, [refresh]);
   const posts = rows ?? [];
   const results = topic ? posts.filter(row => row.id === topic || row.parent === topic).reverse()
-    : query ? staffSearch(posts, query)
+    : query ? posts.filter(post => post.kind !== "改訂" && terms.some(term => normalizeSearchText(post.body).includes(term)))
     : ideas ? posts.filter(row => row.target === "ideas" && row.kind === "投稿" && row.body.includes(filter))
     : all ? posts.filter(row => selected === "すべて" || category(row) === selected)
     : posts.slice(0, limit);

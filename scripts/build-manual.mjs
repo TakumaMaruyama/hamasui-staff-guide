@@ -16,6 +16,20 @@ try {
   const { getManualRepository } = require("../" + output + "/src/lib/notion/repository.js");
   const { writeInitialManual } = require("../" + output + "/src/lib/notion/initial-manual.js");
   const { snapshot } = await getManualRepository().getSnapshot(true);
+  const { notionAsset } = require("../" + output + "/src/lib/manuals/media.js");
+  const attachments = { managed: 0, unmanaged: 0, unsupported: 0 };
+  const count = blocks => {
+    for (const block of blocks) {
+      if (block.media?.url) {
+        if (notionAsset(block.media.url)) attachments.managed++;
+        else if (block.media.external) attachments.unmanaged++;
+        else attachments.unsupported++;
+      }
+      count(block.children);
+    }
+  };
+  for (const page of snapshot.pages) count(page.blocks);
+  console.log("Attachment counts:", attachments);
   writeInitialManual(snapshot, process.env.NOTION_TOKEN);
   console.log("Manual index prepared.");
 } catch {

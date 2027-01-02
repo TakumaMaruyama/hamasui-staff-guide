@@ -1,8 +1,6 @@
 import { useState } from "react";
 
-import { classNames } from "@/src/lib/guide/dates";
-
-export function ClassName({ onChange }: { onChange?: (name: string) => void }) {
+export function ClassName({ classNames, onChange }: { classNames: string[]; onChange?: (name: string) => void }) {
   const [selected, setSelected] = useState("");
   const [custom, setCustom] = useState("");
   return <div className="guide-class">

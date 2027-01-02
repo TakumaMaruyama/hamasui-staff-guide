@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { noteNames, reflectionCourses } from "@/src/lib/guide/menu";
-import { dateLabel } from "@/src/lib/guide/dates";
+import { noteNames, reflectionCourses } from "@/src/lib/guide/menu-labels";
+import { dateLabel } from "@/src/lib/guide/calendar";
 import type { SharedNote } from "@/src/lib/guide/staff-feedback";
 import { StaffSubmission, sendFeedback } from "./staff-submission";
 

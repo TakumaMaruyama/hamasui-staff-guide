@@ -2,16 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { levels, noteNames, planLabel, reflectionCourses, roundDate, type SavedPlan, type Feedback, type DirectFeedback } from "@/src/lib/guide/menu";
+import { levels, noteNames, planLabel, reflectionCourses, roundDate } from "@/src/lib/guide/menu-labels";
+import type { SavedPlan, Feedback, DirectFeedback } from "@/src/lib/guide/menu";
 import { send, errorText, RateLimited } from "./client";
 import type { Receipt } from "./composer";
-import { dateError, dateLabel, todayJst } from "@/src/lib/guide/dates";
+import { dateError, dateLabel, todayJst } from "@/src/lib/guide/calendar";
 import { DateFields } from "./date-fields";
 import { ClassName } from "./class-name";
 import { useUnsavedChanges } from "./unsaved-changes";
 type Saved = { published: false; retryPublication: boolean } | ({ published: true } & Receipt);
 type ReviewValue = Feedback | DirectFeedback;
-export function Reflection({ initial, round }: { initial: string; round: number }) {
+export function Reflection({ initial, round, classNames }: { initial: string; round: number; classNames: string[] }) {
   const [direct, setDirect] = useState(!initial);
   const [history, setHistory] = useState<DirectFeedback[]>([]);
   const [formId, setFormId] = useState(0);
@@ -47,7 +48,7 @@ export function Reflection({ initial, round }: { initial: string; round: number 
       <button type="button" disabled={locked} aria-pressed={direct} onClick={() => { if (!direct) changeTarget(() => setDirect(true)); }}>メニュー例なしで振り返る</button>
       {!!plans?.length && <button type="button" disabled={locked} aria-pressed={!direct} onClick={() => { if (direct) changeTarget(() => setDirect(false)); }}>保存したメニュー例から選ぶ</button>}
     </div>}
-    {direct && <Review key={formId} onLock={setLocked} onEdit={() => setDirty(true)} onSaved={value => {
+    {direct && <Review classNames={classNames} key={formId} onLock={setLocked} onEdit={() => setDirty(true)} onSaved={value => {
       setDirty(false);
       if ("format" in value) setHistory(items => [value, ...items]);
     }} onNext={() => setFormId(value => value + 1)} />}
@@ -66,7 +67,7 @@ export function Reflection({ initial, round }: { initial: string; round: number 
         {record.plan.rounds.map((_, index) => <option key={index} value={index + 1}>第{index + 1}回{roundDate(record.plan, index) && " ・ " + dateLabel(roundDate(record.plan, index)!)}</option>)}
       </select></label>}
       {initial && !record && <p>メニュー例を選び直してください。</p>}
-      {record && exercises && <Review key={id + "-" + activeRound} record={record} round={activeRound} onLock={setLocked} onEdit={() => setDirty(true)} onSaved={value => {
+      {record && exercises && <Review classNames={classNames} key={id + "-" + activeRound} record={record} round={activeRound} onLock={setLocked} onEdit={() => setDirty(true)} onSaved={value => {
         setDirty(false);
         if ("round" in value) setPlans(plans?.map(item => item.id === record.id ? { ...item, feedback: [...item.feedback, value] } : item));
       }} />}
@@ -90,8 +91,8 @@ export function Reflection({ initial, round }: { initial: string; round: number 
   </section>;
 }
 
-function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
-  record?: SavedPlan; round?: number; onSaved: (value: ReviewValue) => void;
+function Review({ classNames, record, round, onSaved, onLock, onEdit, onNext }: {
+  classNames: string[]; record?: SavedPlan; round?: number; onSaved: (value: ReviewValue) => void;
   onLock: (locked: boolean) => void; onEdit: () => void; onNext?: () => void;
 }) {
   const plan = record?.plan;
@@ -202,7 +203,7 @@ function Review({ record, round, onSaved, onLock, onEdit, onNext }: {
           <label>コース<select name="course" required>
             {reflectionCourses.map(course => <option key={course}>{course}</option>)}
           </select></label>
-          <ClassName />
+          <ClassName classNames={classNames} />
         </div>
         <small>初級〜上級は、クラス名を入れると同じクラスの翌月のメニュー例に活用できます。</small>
       </>}

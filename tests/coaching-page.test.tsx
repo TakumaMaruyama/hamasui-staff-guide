@@ -123,6 +123,23 @@ describe("指導を探す画面", () => {
     expect(html).not.toContain('<details class="coaching-course__poster">');
   });
 
+  it("Notion添付画像は認証済みの配信経路だけを表示する", async () => {
+    const { default: CoachingPage } = await import("../app/(protected)/coaching/page");
+    const { loadManualSnapshot } = await import("@/src/lib/manuals/server");
+    const managed = structuredClone(snapshot);
+    for (const block of managed.pages[0].blocks) {
+      if (block.type !== "image") continue;
+      block.media.external = false;
+      block.media.url = "https://file.notion.so/" + block.media.name + "?secret=fixture";
+    }
+    vi.mocked(loadManualSnapshot).mockResolvedValueOnce({ ok: true, data: { snapshot: managed, source: "fresh" } });
+    const html = renderToStaticMarkup(await CoachingPage({ searchParams: Promise.resolve({ course: "beginner" }) }));
+    expect(html).toContain('src="/api/media/root/reference-0"');
+    expect(html).toContain('src="/api/media/root/reference-2"');
+    expect(html).not.toContain("file.notion.so");
+    expect(html).not.toContain("secret=fixture");
+  });
+
   it("不正なコース指定は未選択として扱う", async () => {
     const { default: CoachingPage } = await import("../app/(protected)/coaching/page");
     const html = renderToStaticMarkup(await CoachingPage({

@@ -76,7 +76,8 @@ describe("スタッフの端末登録と管理", () => {
       "/images/coaching/course-map.jpg", "/_next/image?url=%2Fimages%2Fcoaching%2Fcourse-map.jpg&w=640&q=75",
       "/api/media/abc/def", "/robots.txt"]) {
       const response = await proxy(new NextRequest(origin + path));
-      expect(response.status).toBe(403);
+      expect(response.status).toBe(path === "/" ? 200 : 403);
+      expect(await response.text()).not.toMatch(/はまスイ|指導のポイント|マニュアル検索|月曜18時/);
       expect(response.headers.get("cache-control")).toContain("no-store");
     }
     expect((await proxy(new NextRequest(origin + "/manual/abc", { headers: { rsc: "1" } }))).status).toBe(403);

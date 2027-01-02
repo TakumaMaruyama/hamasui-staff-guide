@@ -2,19 +2,14 @@
 
 import { ManualLink as Link } from "@/src/components/manual-link";
 import { useEffect, useRef, useState } from "react";
-import { choices, courses, defaults, distance, practiceSafety, reviewMinutes, focusOptions, situationOptions, planLabel, roundDate, type Course, type Plan, type Proposal, type Settings, type SavedPlan } from "@/src/lib/guide/menu";
-import { dateLabel, nextOpenDay, schedule, todayJst, classNames } from "@/src/lib/guide/dates";
+import { choices, courses, reviewMinutes, planLabel, roundDate, type Course } from "@/src/lib/guide/menu-labels";
+import type { Plan, Proposal, Settings, SavedPlan } from "@/src/lib/guide/menu";
+import { dateLabel, nextOpenDay, schedule, todayJst } from "@/src/lib/guide/calendar";
 import { DateFields } from "./date-fields";
 import { ClassName } from "./class-name";
 import { send, errorText, RateLimited } from "./client";
 import { Composer } from "./composer";
 import { useUnsavedChanges } from "./unsaved-changes";
-
-const situationalHints = [
-  { label: "泳力に差がある", hint: "一人ずつ、どこまで同じ動きで進めるかを見て、練習の長さを調整します。", query: "指導ネタ" },
-  { label: "水が怖い", hint: "水に近づくと顔を引くか、本人が何を怖がっているかを確認します。", query: "顔つけが怖い" },
-  { label: "後半に疲れる", hint: "どこから泳ぎが崩れるかを見て、短い区間で様子を確認します。", query: "途中で疲れる" },
-];
 
 function LessonTimeline({ minutes }: { minutes: number[] }) {
   return <div className="lesson-timeline" aria-hidden="true">
@@ -28,13 +23,26 @@ type Draft = { plan: Plan; signature?: string };
 type DraftResult = { draft: Draft; linksOnly?: boolean; adjusted?: Draft; proposal?: Proposal; trendError?: boolean };
 type Change = { round: number; index: number; condition: string; candidate?: Draft };
 
-export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea?: string; recordsEnabled: boolean }) {
+type MonthlyOptions = {
+  classNames: string[];
+  focusOptions: typeof import("@/src/lib/guide/menu").focusOptions;
+  situationOptions: typeof import("@/src/lib/guide/menu").situationOptions;
+  distance: typeof import("@/src/lib/guide/menu").distance;
+  defaults: Record<Course, ReturnType<typeof import("@/src/lib/guide/menu").defaults>>;
+  safety: Record<string, ReturnType<typeof import("@/src/lib/guide/menu").practiceSafety>>;
+  situationalHints: { label: string; hint: string; query: string }[];
+};
+
+export function Monthly({ course, idea, recordsEnabled, optionsData }: {
+  course: Course; idea?: string; recordsEnabled: boolean; optionsData: MonthlyOptions;
+}) {
+  const { classNames, focusOptions, situationOptions, defaults, distance, situationalHints } = optionsData;
   const [records, setRecords] = useState<SavedPlan[]>([]);
   const [date, setDate] = useState(() => nextOpenDay(todayJst()));
   const [dateEdited, setDateEdited] = useState(false);
   const [peopleEdited, setPeopleEdited] = useState(false);
   const [options, setOptions] = useState<Settings>({
-    course, ...defaults(course), group: "", focus: "", month: date.slice(0, 7), date,
+    course, ...defaults[course], group: "", focus: "", month: date.slice(0, 7), date,
   });
   const [focus, setFocus] = useState("");
   const [customFocus, setCustomFocus] = useState("");
@@ -122,7 +130,7 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
 
   const plan = current?.plan;
   const articleLink = recordsEnabled ? {} : { target: "_blank", rel: "noopener noreferrer" };
-  const calendar = schedule(date, options.count, options.group.trim());
+  const calendar = schedule(date, options.count, options.group.trim(), classNames);
   return <>
     <section className="guide-panel">
       {!!records.length && <details className="guide-history">
@@ -153,10 +161,10 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
             <label>コース<select value={options.course} onChange={event => {
               const course = event.target.value as Course;
               setFocus("");
-              edit({ course, people: peopleEdited ? options.people : defaults(course).people, focus: "" });
+              edit({ course, people: peopleEdited ? options.people : defaults[course].people, focus: "" });
             }}>{courses.map(course => <option key={course}>{course}</option>)}</select></label>
-            {recordsEnabled && <ClassName onChange={group => {
-              const next = !dateEdited && classNames.includes(group) ? nextOpenDay(todayJst(), group) : date;
+            {recordsEnabled && <ClassName classNames={classNames} onChange={group => {
+              const next = !dateEdited && classNames.includes(group) ? nextOpenDay(todayJst(), group, classNames) : date;
               setDate(next);
               edit({ group, date: next, month: next.slice(0, 7) });
             }} />}
@@ -187,7 +195,7 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
               {situationOptions[options.course].map(item => <option key={item}>{item}</option>)}
               {recordsEnabled && <option>その他</option>}
             </select></label>
-            {recordsEnabled && focus === "その他" && <label>様子や重点を入力<input placeholder="例：息継ぎで前の手が沈む" value={customFocus} required maxLength={80} pattern=".*\S.*" onChange={event => {
+            {recordsEnabled && focus === "その他" && <label>様子や重点を入力<input placeholder={"例：" + situationOptions.中級[0]} value={customFocus} required maxLength={80} pattern=".*\S.*" onChange={event => {
               setCustomFocus(event.target.value);
               edit({ focus: event.target.value });
             }} /></label>}
@@ -257,7 +265,7 @@ export function Monthly({ course, idea, recordsEnabled }: { course: Course; idea
           </div>
           <LessonTimeline minutes={row.map(item => item.minutes)} />
           <ol>{row.map((exercise, j) => {
-            const safety = practiceSafety(exercise.name);
+            const safety = optionsData.safety[exercise.name];
             const alternative = exercise.alternative ?? (safety && safety.alternative + "に替えます。");
             const review = exercise.review && reviewMinutes(exercise.minutes);
             const voice = exercise.focus && !review && !alternative &&

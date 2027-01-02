@@ -18,7 +18,9 @@ function denied(request: NextRequest, unavailable: boolean) {
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>端末の登録</title><main style="margin:12vh auto;padding:24px;max-width:28em;font:18px/1.8 sans-serif;color:#0b2742">
     <h1 style="font-size:1.4em">端末の登録</h1><p>${message}</p></main></html>`, {
-    status, headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
+    // A deployment readiness probe can reach the public registration notice.
+    status: !unavailable && path === "/" ? 200 : status,
+    headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
   });
 }
 

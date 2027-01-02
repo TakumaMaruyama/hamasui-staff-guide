@@ -1,4 +1,4 @@
-import { dateLabel, validDate } from "@/src/lib/guide/dates";
+import { dateLabel, validDate } from "@/src/lib/guide/calendar";
 
 export function DateFields({ label, date, onChange, error }: {
   label: string; date: string; onChange: (date: string) => void; error: string;

@@ -6,7 +6,7 @@ import { SearchForm } from "@/src/components/search-form";
 import { SearchScrollRestoration } from "@/src/components/manual-anchor-behavior";
 import { SearchResultLink } from "@/src/components/search-result-link";
 import { loadManualSnapshot } from "@/src/lib/manuals/server";
-import { emergencySearch, emergencyWords, officialSearch, restrictedPractice, searchTerms } from "@/src/lib/guide/search";
+import { consultation, safePassage, emergencySearch, emergencyWords, officialSearch, restrictedPractice, searchTerms } from "@/src/lib/guide/search";
 import { Feed } from "@/src/components/guide/feed";
 import { Answers } from "@/src/components/guide/answers";
 
@@ -94,8 +94,8 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       )}
       {safety && !emergency && <p className="guide-notice">実施の条件と安全上の注意を公式マニュアルで確認してください。</p>}
       {query.trim() && !safety && source !== "stale" && guideAvailable() && <>
-        <Feed query={query} />
-        <Answers query={query} key={query} />
+        <Feed query={query} terms={searchTerms(query)} />
+        {safePassage(query) && <Answers query={query} key={query} autoAsk={consultation(query)} />}
       </>}
     </div>
   );

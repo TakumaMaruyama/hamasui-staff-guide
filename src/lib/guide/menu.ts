@@ -4,10 +4,11 @@ import { BadInput, cleanText, Unavailable, undoWindow, validMonth, type Entry, t
 import { emergencySearch, emergencyWords, restrictedPractice, safePassage, safeText, searchTerms } from "./search";
 import { practiceAnchors, practiceMethods, sharedPractices } from "./practice-methods";
 import type { Ask } from "./ai";
-import { dateLabel, schedule, todayJst, validDate } from "./dates";
+import { schedule, todayJst, validDate } from "./dates";
 
-export const courses = ["初級", "中級", "上級"] as const;
-export type Course = typeof courses[number];
+import { choices, courses, levels, noteNames, reflectionCourses, results, type Course } from "./menu-labels";
+export * from "./menu-labels";
+
 export const focusOptions = {
   初級: ["顔つけ", "バタ足", "ラッコ", "クジラ"],
   中級: ["クロールの息継ぎ", "クロール", "背面キック", "潜水"],
@@ -18,9 +19,6 @@ export const situationOptions = {
   中級: ["息継ぎで前の手が沈む"],
   上級: [],
 };
-export const choices = ["簡単に", "難しく", "別の練習", "遊びを加える", "用具なし"] as const;
-export const levels = ["簡単", "ちょうどよい", "難しい"] as const;
-export const results = ["実施", "一部実施", "未実施"] as const;
 export type Settings = { course: Course; group: string; month: string; date?: string; minutes: number; count: number; people: number; focus: string };
 type Guidance = { label: string; text: string };
 export type Exercise = {
@@ -35,14 +33,12 @@ export type Exercise = {
 export type Plan = Settings & { rounds: Exercise[][]; dates?: string[]; reason?: string };
 type ReflectionFields = { status?: string; level: string; notes: string[] };
 export type Feedback = ReflectionFields & { round: number; scores: string[]; date?: string };
-export const reflectionCourses = [...courses, "チャレンジ"] as const;
 export type DirectFeedback = ReflectionFields & {
   format: "direct-v1";
   course: typeof reflectionCourses[number];
   group: string;
   date: string;
 };
-export const noteNames = ["気づいたこと", "うまくいった工夫", "次の担当者へのメモ"];
 export type SavedPlan = { id: string; plan: Plan; feedback: Feedback[] };
 export type Proposal = { reason: string; change: string };
 export const distance = { 初級: 90, 中級: 150, 上級: 300 };
@@ -54,16 +50,6 @@ export function defaults(course: Course) {
 function integer(value: unknown, min: number, max: number) {
   if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) throw new BadInput();
   return value;
-}
-
-export function roundDate(plan: Plan, index: number) {
-  return plan.dates?.[index] ?? (plan.count === 1 ? plan.date : undefined);
-}
-
-export function planLabel(plan: Settings) {
-  const [year, month] = plan.month.split("-");
-  const period = plan.date ? (plan.count === 4 ? "初回 " : "") + dateLabel(plan.date) : year + "年" + Number(month) + "月";
-  return [period, plan.count + "回分", plan.course, plan.group].filter(Boolean).join(" ・ ");
 }
 
 export function settings(input: Record<string, unknown>): Settings {
@@ -238,10 +224,6 @@ function practiceFor(item: Practice, turn: number, anchors: (string | null)[] | 
   // Recall the previous movement on deck without adding another dive.
   const review = practiceSafety(item.name) ? "プールサイドで" + cue + "を振り返る" : cue;
   return { ...result, review };
-}
-
-export function reviewMinutes(minutes: number) {
-  return Math.min(2, Math.floor(minutes / 2));
 }
 
 export function buildPlan(input: Settings, snapshot: ManualSnapshot, proposal?: Proposal, idea?: Post,

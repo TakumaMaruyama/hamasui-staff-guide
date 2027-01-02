@@ -3,7 +3,7 @@
 import { ManualLink as Link } from "@/src/components/manual-link";
 import { useEffect, useState } from "react";
 import { fields, findConcerns, type Concern } from "@/src/lib/guide/concerns";
-import { emergencyWords } from "@/src/lib/guide/search";
+import { emergencyWords } from "@/src/lib/guide/safety-terms";
 import { normalizeSearchText } from "@/src/lib/search";
 
 const pageSize = 8;
